@@ -26,13 +26,6 @@ const state = {
 };
 
 function loadPublishedMap() {
-  const vaultEl = document.getElementById("vault-status-item");
-  if (vaultEl) {
-    vaultEl.innerHTML = state.vaultEnabled
-      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
-      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
-  }
-
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
   } catch {
@@ -41,13 +34,6 @@ function loadPublishedMap() {
 }
 
 function savePublishedMap() {
-  const vaultEl = document.getElementById("vault-status-item");
-  if (vaultEl) {
-    vaultEl.innerHTML = state.vaultEnabled
-      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
-      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
-  }
-
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.publishedMap));
   } catch {
@@ -145,13 +131,6 @@ function showToast(message) {
 }
 
 async function copyText(text, successMsg) {
-  const vaultEl = document.getElementById("vault-status-item");
-  if (vaultEl) {
-    vaultEl.innerHTML = state.vaultEnabled
-      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
-      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
-  }
-
   try {
     await navigator.clipboard.writeText(text);
     showToast(successMsg);
@@ -266,13 +245,6 @@ async function fetchTextFile(path) {
 async function loadAllData() {
   state.textFileCache.clear();
   state.postCache.clear();
-
-  const vaultEl = document.getElementById("vault-status-item");
-  if (vaultEl) {
-    vaultEl.innerHTML = state.vaultEnabled
-      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
-      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
-  }
 
   try {
     const [settings, indexData, runsData, historyData] = await Promise.all([
@@ -443,14 +415,7 @@ async function selectPost(postId, openMobileDetail = true) {
   const contentEl = document.getElementById("post-detail-content");
   if (!state.postCache.has(postId)) {
     contentEl.innerHTML = `<div class="detail-empty"><p>글 본문을 불러오는 중입니다...</p></div>`;
-    const vaultEl = document.getElementById("vault-status-item");
-  if (vaultEl) {
-    vaultEl.innerHTML = state.vaultEnabled
-      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
-      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
-  }
-
-  try {
+    try {
       const idxEntry = state.postsIndex.find((p) => p.id === postId);
       const dataFile = idxEntry?.data_file || `data/posts/${postId}.json`;
       const fullPost = await fetchJson(dataFile);
@@ -745,13 +710,6 @@ async function loadPromptTab() {
   document.getElementById("prompt-file-path").textContent = filePath;
   const view = document.getElementById("prompt-code-view");
   view.textContent = "파일을 불러오는 중...";
-  const vaultEl = document.getElementById("vault-status-item");
-  if (vaultEl) {
-    vaultEl.innerHTML = state.vaultEnabled
-      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
-      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
-  }
-
   try {
     view.textContent = await fetchTextFile(filePath);
   } catch (err) {
@@ -765,13 +723,6 @@ async function loadScriptTab() {
   document.getElementById("script-file-path").textContent = filePath;
   const view = document.getElementById("script-code-view");
   view.textContent = "파일을 불러오는 중...";
-  const vaultEl = document.getElementById("vault-status-item");
-  if (vaultEl) {
-    vaultEl.innerHTML = state.vaultEnabled
-      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
-      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
-  }
-
   try {
     view.textContent = await fetchTextFile(filePath);
   } catch (err) {
@@ -927,14 +878,7 @@ function bindEvents() {
   });
 
   document.getElementById("btn-copy-config")?.addEventListener("click", async () => {
-    const vaultEl = document.getElementById("vault-status-item");
-  if (vaultEl) {
-    vaultEl.innerHTML = state.vaultEnabled
-      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
-      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
-  }
-
-  try {
+    try {
       const raw = await fetchTextFile("config/settings.json");
       copyText(raw, "설정 JSON을 복사했습니다.");
     } catch {
@@ -949,14 +893,7 @@ function bindEvents() {
   document.getElementById("btn-import-state")?.addEventListener("click", () => {
     const raw = window.prompt("다른 기기에서 복사한 발행 상태 백업 문자열(JSON)을 붙여넣어 주세요.");
     if (!raw) return;
-    const vaultEl = document.getElementById("vault-status-item");
-  if (vaultEl) {
-    vaultEl.innerHTML = state.vaultEnabled
-      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
-      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
-  }
-
-  try {
+    try {
       const parsed = JSON.parse(raw);
       if (typeof parsed !== "object" || Array.isArray(parsed) || parsed === null) {
         throw new Error("형식 오류");
