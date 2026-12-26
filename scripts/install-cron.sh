@@ -2,8 +2,8 @@
 # ==============================================================================
 # 스마트인포 데스크 — 서버 Cron 등록/확인/해제 도우미 스크립트
 # 사용법:
-#   ./scripts/install-cron.sh                       # 매일 오전 07:00 KST 등록
-#   ./scripts/install-cron.sh --schedule "0 8 * * *"
+#   ./scripts/install-cron.sh                       # 매일 오전 06:00 (독일 시간, Europe/Berlin) 등록
+#   ./scripts/install-cron.sh --schedule "0 6 * * *"
 #   ./scripts/install-cron.sh --status
 #   ./scripts/install-cron.sh --uninstall
 #   ./scripts/install-cron.sh --test                # 즉시 1편 테스트 실행
@@ -11,7 +11,7 @@
 
 set -euo pipefail
 
-SCHEDULE="0 7 * * *"
+SCHEDULE="0 6 * * *"
 ACTION="install"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUNNER_PATH="$SCRIPT_DIR/run-daily.sh"
@@ -81,16 +81,17 @@ case "$ACTION" in
     fi
 
     BIN_DIR="$(dirname "$AGY_BIN")"
-    CRON_LINE="${SCHEDULE} TZ=Asia/Seoul PATH=${BIN_DIR}:/usr/local/bin:/usr/bin:/bin TRIGGER_SOURCE=cron ${RUNNER_PATH} >> ${LOG_FILE} 2>&1 ${CRON_TAG}"
+    CRON_LINE="${SCHEDULE} TZ=Europe/Berlin PATH=${BIN_DIR}:/usr/local/bin:/usr/bin:/bin TRIGGER_SOURCE=cron ${RUNNER_PATH} >> ${LOG_FILE} 2>&1 ${CRON_TAG}"
 
-    EXISTING="$(crontab -l 2>/dev/null | grep -v "$CRON_TAG" || true)"
+    EXISTING="$(crontab -l 2>/dev/null | grep -v "$CRON_TAG" | grep -v "^CRON_TZ=" || true)"
     {
+      printf 'CRON_TZ=Europe/Berlin\n'
       [[ -n "$EXISTING" ]] && printf '%s\n' "$EXISTING"
       printf '%s\n' "$CRON_LINE"
     } | crontab -
 
     echo "✓ Cron 등록이 완료되었습니다!"
-    echo "  - 스케줄: ${SCHEDULE} (Asia/Seoul)"
+    echo "  - 스케줄: ${SCHEDULE} (Europe/Berlin · CEST/CET 자동 반영)"
     echo "  - 실행 파일: ${RUNNER_PATH}"
     echo "  - 로그 경로: ${LOG_FILE}"
     echo ""

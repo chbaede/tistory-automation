@@ -47,19 +47,30 @@
       "최상단 첫 화면(Above the fold) 과밀 광고 방지"
     ]
   },
+  "official_sources_catalog": [
+    { "name": "복지로", "url": "https://www.bokjiro.go.kr", "scope": "중앙·지자체 복지서비스 통합 검색 및 온라인 신청" },
+    { "name": "정부24 · 보조금24", "url": "https://www.gov.kr", "scope": "개인별 맞춤 정부 지원금·보조금 조회 및 신청" },
+    { "name": "대한민국 정책브리핑", "url": "https://www.korea.kr", "scope": "최신 정부 복지 정책 발표 및 보도자료" },
+    { "name": "보건복지부", "url": "https://www.mohw.go.kr", "scope": "기초생활보장·아동·노인·의료·돌봄 공식 공고" },
+    { "name": "고용24", "url": "https://www.work24.go.kr", "scope": "국민취업지원제도·실업급여·내일배움카드" },
+    { "name": "온통청년", "url": "https://www.youthcenter.go.kr", "scope": "중앙부처 및 전국 지자체 청년 정책 통합" },
+    { "name": "서민금융진흥원", "url": "https://www.kinfa.or.kr", "scope": "청년 자산형성·서민 금융 지원" },
+    { "name": "마이홈포털", "url": "https://www.myhome.go.kr", "scope": "청년월세·공공임대·주거급여" },
+    { "name": "전국 지자체 공식 누리집", "url": "https://www.seoul.go.kr", "scope": "서울·경기(잡아바)·부산·인천 등 지자체 민생·청년 지원금" }
+  ],
   "cron": {
-    "timezone": "Asia/Seoul",
-    "schedule": "0 7 * * *",
-    "schedule_human": "매일 오전 07:00 (KST)",
+    "timezone": "Europe/Berlin",
+    "schedule": "0 6 * * *",
+    "schedule_human": "매일 오전 06:00 (독일 시간 · Europe/Berlin, CEST/CET 자동 반영)",
     "alternative_schedules": [
       {
         "label": "매일 1회 일괄 생성 (권장)",
-        "cron": "0 7 * * *",
-        "note": "오전 7시에 3편 한 번에 생성 후 GitHub 푸시"
+        "cron": "0 6 * * *",
+        "note": "독일 시간 오전 6시에 3편 한 번에 생성 후 GitHub 푸시"
       },
       {
         "label": "오전/오후 분산 생성",
-        "cron": "0 7,18 * * *",
+        "cron": "0 6,16 * * *",
         "note": "POSTS_PER_DAY=1 또는 2로 설정해 하루 2회 분산 실행"
       }
     ]

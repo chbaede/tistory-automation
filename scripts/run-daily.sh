@@ -12,7 +12,7 @@
 
 set -euo pipefail
 
-export TZ="${TZ:-Asia/Seoul}"
+export TZ="${TZ:-Europe/Berlin}"
 export PATH="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:$PATH"
 
 REPO_URL="${REPO_URL:-https://github.com/chbaede/tistory-automation.git}"

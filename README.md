@@ -31,8 +31,8 @@ curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scr
 curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/install-cron.sh -o ~/tistory-automation-runner/install-cron.sh
 chmod +x ~/tistory-automation-runner/*.sh
 
-# 3. 매일 오전 7시(KST) 자동 실행 등록
-~/tistory-automation-runner/install-cron.sh --schedule "0 7 * * *"
+# 3. 매일 오전 6시(독일 시간 · Europe/Berlin, CEST/CET 자동 반영) 자동 실행 등록
+~/tistory-automation-runner/install-cron.sh --schedule "0 6 * * *"
 
 # 4. 즉시 1편 테스트 실행
 ~/tistory-automation-runner/install-cron.sh --test

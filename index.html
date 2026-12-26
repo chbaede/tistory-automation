@@ -167,7 +167,7 @@
             <table class="data-table" id="runs-table">
               <thead>
                 <tr>
-                  <th>실행 시각 (KST)</th>
+                  <th>실행 시각 (독일 시간)</th>
                   <th>구분</th>
                   <th>상태</th>
                   <th>생성 편수</th>
@@ -248,9 +248,9 @@ chmod +x ~/tistory-automation-runner/*.sh</pre>
           <article class="panel guide-step">
             <div class="step-num">3단계</div>
             <h3>매일 자동 실행 Cron 등록</h3>
-            <p>기본값은 매일 오전 7시(KST)에 3편 자동 생성입니다. 원하면 <code>--schedule</code>로 시간을 바꿀 수 있습니다.</p>
+            <p>기본값은 매일 오전 6시(독일 시간 · <code>Europe/Berlin</code>, CEST/CET 자동 반영)에 3편 자동 생성입니다. 원하면 <code>--schedule</code>로 시간을 바꿀 수 있습니다.</p>
             <div class="cmd-box">
-              <pre>~/tistory-automation-runner/install-cron.sh --schedule "0 7 * * *"
+              <pre>~/tistory-automation-runner/install-cron.sh --schedule "0 6 * * *"
 ~/tistory-automation-runner/install-cron.sh --status</pre>
               <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
             </div>

@@ -102,8 +102,9 @@ function formatKst(isoStr) {
   if (!isoStr) return "-";
   const d = new Date(isoStr);
   if (Number.isNaN(d.getTime())) return isoStr;
+  const tz = state.settings?.cron?.timezone || "Europe/Berlin";
   return new Intl.DateTimeFormat("ko-KR", {
-    timeZone: "Asia/Seoul",
+    timeZone: tz,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
