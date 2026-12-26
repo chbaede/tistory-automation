@@ -1,24 +1,9 @@
 {
-  "updated_at": "2026-12-27T07:26:38+09:00",
-  "runs": [
-    {
-      "run_id": "run-20261227-072638",
-      "started_at": "2026-12-27T07:26:38+09:00",
-      "finished_at": "2026-12-27T07:26:38+09:00",
-      "duration_sec": 42,
-      "trigger": "manual",
-      "status": "success",
-      "requested_count": 2,
-      "generated_count": 2,
-      "post_ids": [
-        "2026-12-27-youth-future-savings-2026",
-        "2026-12-27-national-employment-support-2026"
-      ],
-      "avg_chars": 6234,
-      "avg_seo_score": 100,
-      "model": "초기 구축 검증 샘플",
-      "host": "initial-setup",
-      "message": "초기 파이프라인 검증 및 2026년 최신 복지 정책 샘플 2편 생성 완료"
-    }
-  ]
+  "v": 1,
+  "alg": "PBKDF2-SHA256+AES-256-CBC+HMAC-SHA256",
+  "iter": 200000,
+  "salt": "5y57L3nFQBnvpgyQg9ZM1A==",
+  "iv": "Fq2ziFJgukkQj1KvUKDg2Q==",
+  "mac": "oh11YT1CeTf9PWw90cAurHtaOiiikoYGYkUDFnng7l0=",
+  "ct": "mlAens5+ZKcW4WLIX4W9zd+CJNglTkkS9/O1Vr8o0jMpBmFpRzdXlRr6yW/ABLRWooof505vJk4HJdFHFNCZx9FFjM6/2ZsWgLa/jX3w3JmMZOwOJt8B76JM/Hz7l0+c+4mQLaccXuqDBxKndZwABDDNai2XOdnnIK1OkiiIFYwNAyOYIYpodKgKdN5rR/8Lwau6FVGn31yn4poBZyqC2iUhbQF3/seTi8ho0EYIv10MJam+g8t1y7+QVeOkZzeDFZMN59l0hGRFDxLPfF3H1nccX8Ddj/tl3HzejoXHn16sZSl4RjVkFisMzm7MLBO1Q/48+96gVUhJ1fF/hJ8gnX0SQcf9eCTIeE+/6kDnp1tOo1B53j6ekn04z9/i8PO6glVkWUM2VlAvrqlH8jPMxruk8bX/AP0RdODjNDEO74fas3e7YRDWqBkrq2Wisx19w6HP1ojZrRJxolSxk39DLPSWFbC9tG+kl+DuLGrGeN6xDf1Qni/ZSmqsaGtpQXtybUrdWHHFX82IXNkXN42QVtIJhceAZC69OR4UfdzASsucWU2cNMMeswCs8SL6vcf0xtzUNd5Q3cOTtYW8zRkCLJRNhgMqGJb+8f/hLhA631adjR5H3ZKbx91qd3D5NGJVn8MK/YgPrgbqXORB45l9YiZkljeUtB4ZI/3yENfHePqJcNkxZuKJ4rurga2jXqZIxvQpxBH5owzODb3kbA4MPDYQkGbqqkl+1wmtOHzHSi9NtEKGY0ahEdWHqGgkr/02Ih9dnuvoAmoysppx2gpKfw=="
 }

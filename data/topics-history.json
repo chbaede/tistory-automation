@@ -1,19 +1,9 @@
 {
-  "updated_at": "2026-12-27T07:26:38+09:00",
-  "topics": [
-    {
-      "post_id": "2026-12-27-national-employment-support-2026",
-      "date": "2026-12-27",
-      "policy_name": "2026년 국민취업지원제도 구직촉진수당",
-      "main_keyword": "국민취업지원제도 구직촉진수당",
-      "category": "민생·생활지원"
-    },
-    {
-      "post_id": "2026-12-27-youth-future-savings-2026",
-      "date": "2026-12-27",
-      "policy_name": "2026년 청년미래적금",
-      "main_keyword": "2026년 청년미래적금",
-      "category": "청년·일자리"
-    }
-  ]
+  "v": 1,
+  "alg": "PBKDF2-SHA256+AES-256-CBC+HMAC-SHA256",
+  "iter": 200000,
+  "salt": "US1w219JCDABB8Q5mVUgUw==",
+  "iv": "EwEKj1thwZILk6lA2Ms7Xw==",
+  "mac": "ZK8GvbdA6sGl6KY3u1d0T3DJ2ytR+lb8VSELnYgKWH8=",
+  "ct": "GxZ/qeEoL5ay9RcUHn+B6amDOgVT0R6lxcaGyG0M9x/vwF1NXpUFQQZGyr4eYwxC0VGJWeH8FHVBVLbq5JokV0xBpoOQQk+yA0o3Wx8SjFKa+qmhW2H/SMyTmryKAdvIOA4aqCsGXHlrYQB5WZrrAtvpEAIFrzjL3p5KYiRlYX0KBw0rA0BHxBFMZFMcX4T3dRSmapH8tO/YTDoFKIQqOsZAhDJnLktEXbCrXlhMhmaXbfD7eXncoknA8eTxePp6KSXlhSyUHfKShdKGQVtSMwWzSTpX21e30siRErRg7uI1X4j3E1pI7B2Wmh4s2KGIImkouHPEdIWXwOju24g+22XAsf1bMjoo0picoKK5DkeRNK+2kHGZvCsNl8V0U/YyVjhCLZ9gN5KYpQAI4wFIhbku6wyKlq82sZ8c5gj7OupyF/mBsVGQZT48SNA7eqD9BbqLfuX8hhRPxWyIZU56SnRBqPAl+Yt3dfqNJEocmNfd5JitPRlwjGMeIf95PY+NNOitTmwPbUs5/llCnTgDGspQd8NylQ92nVUyeFysrU0qO3fdY6zwbovOvU+4yB8H/5zW7SNHvjF+duT8B3tf4eFPMgY1iY8ZT8DX+4HN6x8/NOr2E81gBDSwW7o5trrDITQ/4i2VW7aUSO7s5lawZQAag5ZFCDzo8B5dPSfH9Cw="
 }
