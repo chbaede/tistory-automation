@@ -1,0 +1,826 @@
+// 스마트인포 데스크 — 티스토리 복지 정책 자동화 대시보드 (정적 GitHub Pages)
+
+const STORAGE_KEY = "sid_published_posts_v1";
+
+const state = {
+  settings: null,
+  postsIndex: [],
+  runs: [],
+  runsUpdatedAt: "",
+  history: [],
+  selectedPostId: null,
+  postCache: new Map(),
+  activeView: "posts",
+  activePostTab: "preview",
+  filterQuery: "",
+  filterCategory: "all",
+  filterStatus: "all",
+  publishedMap: loadPublishedMap(),
+  textFileCache: new Map(),
+};
+
+function loadPublishedMap() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function savePublishedMap() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.publishedMap));
+  } catch {
+    // 저장 공간 제한 시 무시
+  }
+}
+
+function isPublished(postId) {
+  return Boolean(state.publishedMap[postId]);
+}
+
+function togglePublished(postId) {
+  if (state.publishedMap[postId]) {
+    delete state.publishedMap[postId];
+    showToast("발행 대기 상태로 변경했습니다.");
+  } else {
+    state.publishedMap[postId] = new Date().toISOString();
+    showToast("발행 완료로 표시했습니다.");
+  }
+  savePublishedMap();
+  renderStats();
+  renderPostList();
+  if (state.selectedPostId === postId && state.postCache.has(postId)) {
+    renderPostDetail(state.postCache.get(postId));
+  }
+}
+
+function decodeBase64Utf8(b64) {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder("utf-8").decode(bytes);
+}
+
+function stripAdsFromHtml(html) {
+  return html
+    .replace(/<div class="sid-ad-slot[^>]*>[\s\S]*?<\/div>/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function buildPreviewHtml(htmlWithAds) {
+  // 대시보드 도메인에서 애드센스 스크립트가 실행되지 않도록 안전한 시각적 위치 표시 상자로 치환
+  const displaySlot = state.settings?.adsense?.display_slot || "9426228178";
+  const multiplexSlot = state.settings?.adsense?.multiplex_slot || "3998220215";
+  const displayLabel = state.settings?.adsense?.display_comment || "스마트인포_디스플레이광고";
+
+  let displayIdx = 0;
+  return htmlWithAds
+    .replace(/<div class="sid-ad-slot sid-ad-display"[^>]*>[\s\S]*?<\/div>/gi, () => {
+      displayIdx += 1;
+      return `<div class="ad-preview-placeholder"><strong>구글 애드센스 디스플레이 광고 #${displayIdx} (${escapeHtml(displayLabel)})</strong>슬롯 ID: ${escapeHtml(displaySlot)} · 실제 HTML 복사 시 정확한 광고 코드가 그대로 포함됩니다.</div>`;
+    })
+    .replace(/<div class="sid-ad-slot sid-ad-multiplex"[^>]*>[\s\S]*?<\/div>/gi, () => {
+      return `<div class="ad-preview-placeholder"><strong>구글 애드센스 하단 멀티플렉스 광고 (autorelaxed)</strong>슬롯 ID: ${escapeHtml(multiplexSlot)} · 글 맨 마지막에 자동 배치됩니다.</div>`;
+    })
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatKst(isoStr) {
+  if (!isoStr) return "-";
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return isoStr;
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(d);
+}
+
+let toastTimer = null;
+function showToast(message) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = message;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2300);
+}
+
+async function copyText(text, successMsg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(successMsg);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+    showToast(successMsg);
+  }
+}
+
+async function fetchJson(path) {
+  const sep = path.includes("?") ? "&" : "?";
+  const res = await fetch(`${path}${sep}t=${Date.now()}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`${path} 불러오기 실패 (${res.status})`);
+  return res.json();
+}
+
+async function fetchTextFile(path) {
+  if (state.textFileCache.has(path)) return state.textFileCache.get(path);
+  const res = await fetch(`${path}?t=${Date.now()}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`${path} 불러오기 실패 (${res.status})`);
+  const txt = await res.text();
+  state.textFileCache.set(path, txt);
+  return txt;
+}
+
+// ============================================================================
+// 초기 데이터 로드
+// ============================================================================
+async function loadAllData() {
+  state.textFileCache.clear();
+  state.postCache.clear();
+
+  try {
+    const [settings, indexData, runsData, historyData] = await Promise.all([
+      fetchJson("config/settings.json").catch(() => ({})),
+      fetchJson("data/posts-index.json").catch(() => ({ posts: [] })),
+      fetchJson("data/runs.json").catch(() => ({ runs: [] })),
+      fetchJson("data/topics-history.json").catch(() => ({ topics: [] })),
+    ]);
+
+    state.settings = settings;
+    state.postsIndex = indexData.posts || [];
+    state.runs = runsData.runs || [];
+    state.runsUpdatedAt = runsData.updated_at || "";
+    state.history = historyData.topics || [];
+
+    applySettingsLinks();
+    populateCategoryFilter();
+    renderStats();
+    renderPostList();
+    renderRuns();
+    renderSettingsView();
+
+    if (state.postsIndex.length > 0) {
+      const targetId =
+        state.selectedPostId && state.postsIndex.some((p) => p.id === state.selectedPostId)
+          ? state.selectedPostId
+          : state.postsIndex[0].id;
+      const isDesktop = window.innerWidth > 960;
+      if (isDesktop || state.selectedPostId) {
+        await selectPost(targetId, false);
+      }
+    } else {
+      document.getElementById("post-detail-content").innerHTML =
+        `<div class="detail-empty"><p>아직 생성된 블로그 글이 없습니다. 서버 Cron 테스트를 실행하면 자동으로 여기에 표시됩니다.</p></div>`;
+    }
+
+    // 현재 열려있는 코드 뷰어 갱신
+    if (state.activeView === "prompts") loadPromptTab();
+    if (state.activeView === "cron") loadScriptTab();
+  } catch (err) {
+    showToast(`데이터를 불러오지 못했습니다: ${err.message}`);
+  }
+}
+
+function applySettingsLinks() {
+  const s = state.settings;
+  if (!s) return;
+  const writeUrl = s.blog?.new_post_url || "https://smartinfo-desk.tistory.com/manage/newpost";
+  const blogUrl = s.blog?.url || "https://smartinfo-desk.tistory.com/";
+  const repoUrl = s.dashboard?.repo_url || "https://github.com/chbaede/tistory-automation";
+
+  const elWrite = document.getElementById("link-tistory-write");
+  const elBlog = document.getElementById("link-tistory-blog");
+  const elRepo = document.getElementById("link-github-repo");
+  if (elWrite) elWrite.href = writeUrl;
+  if (elBlog) elBlog.href = blogUrl;
+  if (elRepo) elRepo.href = repoUrl;
+}
+
+function populateCategoryFilter() {
+  const select = document.getElementById("category-filter");
+  if (!select) return;
+  const current = select.value;
+  const cats = new Set(state.settings?.categories || []);
+  state.postsIndex.forEach((p) => {
+    if (p.category) cats.add(p.category);
+  });
+
+  select.innerHTML = `<option value="all">전체 카테고리</option>`;
+  [...cats].forEach((c) => {
+    const opt = document.createElement("option");
+    opt.value = c;
+    opt.textContent = c;
+    select.appendChild(opt);
+  });
+  if ([...cats].includes(current)) select.value = current;
+}
+
+function renderStats() {
+  const total = state.postsIndex.length;
+  const publishedCount = state.postsIndex.filter((p) => isPublished(p.id)).length;
+  const pendingCount = total - publishedCount;
+
+  document.getElementById("stat-total").textContent = `${total}편`;
+  document.getElementById("stat-pending").textContent = `${pendingCount}편`;
+  document.getElementById("stat-published").textContent = `${publishedCount}편`;
+
+  const badge = document.getElementById("badge-pending");
+  if (badge) {
+    badge.textContent = String(pendingCount);
+    badge.style.display = pendingCount > 0 ? "inline-flex" : "none";
+  }
+
+  const lastRunEl = document.getElementById("stat-last-run");
+  if (state.runs.length > 0) {
+    const r = state.runs[0];
+    const statusKo = r.status === "success" ? "성공" : r.status === "partial" ? "부분성공" : "실패";
+    lastRunEl.textContent = `${formatKst(r.finished_at)} (${statusKo} · ${r.generated_count}편)`;
+  } else {
+    lastRunEl.textContent = "실행 이력 없음";
+  }
+}
+
+// ============================================================================
+// 글 목록 & 상세 워크벤치
+// ============================================================================
+function getFilteredPosts() {
+  const q = state.filterQuery.trim().toLowerCase();
+  return state.postsIndex.filter((p) => {
+    if (state.filterCategory !== "all" && p.category !== state.filterCategory) return false;
+    const done = isPublished(p.id);
+    if (state.filterStatus === "pending" && done) return false;
+    if (state.filterStatus === "published" && !done) return false;
+    if (q) {
+      const hay = `${p.title} ${p.policy_name} ${p.main_keyword} ${(p.tags || []).join(" ")}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderPostList() {
+  const container = document.getElementById("post-list");
+  const filtered = getFilteredPosts();
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="empty-state">조건에 맞는 글이 없습니다.</div>`;
+    return;
+  }
+
+  container.innerHTML = filtered
+    .map((p) => {
+      const done = isPublished(p.id);
+      const selected = p.id === state.selectedPostId;
+      const scoreClass = p.seo_score >= 85 ? "seo-chip" : "seo-chip warn";
+      return `
+        <button type="button" class="post-item ${selected ? "selected" : ""}" data-post-id="${escapeHtml(p.id)}" role="listitem">
+          <div class="post-item-top">
+            <span class="cat-tag">${escapeHtml(p.category || "복지정책")}</span>
+            <span class="status-tag ${done ? "published" : "pending"}">${done ? "발행 완료" : "발행 대기"}</span>
+          </div>
+          <h3 class="post-item-title">${escapeHtml(p.title)}</h3>
+          <div class="post-item-meta">
+            <span>${escapeHtml(p.date)}</span>
+            <span>${Number(p.char_count_total || 0).toLocaleString("ko-KR")}자</span>
+            <span class="${scoreClass}">SEO ${p.seo_score ?? "-"}점</span>
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+
+  container.querySelectorAll(".post-item").forEach((btn) => {
+    btn.addEventListener("click", () => selectPost(btn.dataset.postId, true));
+  });
+}
+
+async function selectPost(postId, openMobileDetail = true) {
+  state.selectedPostId = postId;
+  renderPostList();
+
+  const layout = document.getElementById("posts-layout");
+  if (openMobileDetail && window.innerWidth <= 960) {
+    layout.classList.add("mobile-detail-open");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+
+  const contentEl = document.getElementById("post-detail-content");
+  if (!state.postCache.has(postId)) {
+    contentEl.innerHTML = `<div class="detail-empty"><p>글 본문을 불러오는 중입니다...</p></div>`;
+    try {
+      const idxEntry = state.postsIndex.find((p) => p.id === postId);
+      const dataFile = idxEntry?.data_file || `data/posts/${postId}.json`;
+      const fullPost = await fetchJson(dataFile);
+      fullPost._decodedHtml = decodeBase64Utf8(fullPost.html_b64 || "");
+      fullPost._cleanHtml = stripAdsFromHtml(fullPost._decodedHtml);
+      state.postCache.set(postId, fullPost);
+    } catch (err) {
+      contentEl.innerHTML = `<div class="detail-empty"><p>글을 불러오지 못했습니다: ${escapeHtml(err.message)}</p></div>`;
+      return;
+    }
+  }
+
+  renderPostDetail(state.postCache.get(postId));
+}
+
+function renderPostDetail(post) {
+  const done = isPublished(post.id);
+  const audit = post.audit || {};
+  const writeUrl = state.settings?.blog?.new_post_url || "https://smartinfo-desk.tistory.com/manage/newpost";
+
+  const mobStatus = document.getElementById("mobile-detail-status");
+  if (mobStatus) {
+    mobStatus.innerHTML = `<span class="status-tag ${done ? "published" : "pending"}">${done ? "발행 완료" : "발행 대기"}</span>`;
+  }
+
+  const contentEl = document.getElementById("post-detail-content");
+  contentEl.className = "";
+  contentEl.innerHTML = `
+    <div class="workbench-header">
+      <div class="workbench-meta-row">
+        <span class="cat-tag">${escapeHtml(post.category)}</span>
+        <span class="status-tag ${done ? "published" : "pending"}">${done ? "발행 완료" : "발행 대기"}</span>
+        <span>작성일 ${escapeHtml(post.date)}</span>
+        <span>본문 ${Number(audit.char_count_total || 0).toLocaleString("ko-KR")}자 (공백 제외 ${Number(audit.char_count_no_space || 0).toLocaleString("ko-KR")}자)</span>
+        <span class="${(audit.seo_score || 0) >= 85 ? "seo-chip" : "seo-chip warn"}">SEO ${audit.seo_score ?? "-"}점</span>
+      </div>
+
+      <h2 class="workbench-title">${escapeHtml(post.title)}</h2>
+
+      <div class="copy-action-bar">
+        <button type="button" class="btn-secondary" id="act-copy-title">1. 제목 복사</button>
+        <button type="button" class="btn-secondary" id="act-copy-tags">2. 태그 복사</button>
+        <button type="button" class="btn-primary" id="act-copy-html">3. HTML 복사 (광고 포함)</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn-success-toggle ${done ? "is-done" : ""}" id="act-toggle-done">
+          ${done ? "✓ 발행 완료됨" : "발행 완료 표시"}
+        </button>
+        <a class="btn-ghost" href="${escapeHtml(writeUrl)}" target="_blank" rel="noopener noreferrer">티스토리 글쓰기</a>
+      </div>
+    </div>
+
+    <div class="subtab-bar" id="post-subtabs">
+      <button type="button" class="subtab ${state.activePostTab === "preview" ? "active" : ""}" data-tab="preview">실제 화면 미리보기</button>
+      <button type="button" class="subtab ${state.activePostTab === "html" ? "active" : ""}" data-tab="html">HTML 코드</button>
+      <button type="button" class="subtab ${state.activePostTab === "seo" ? "active" : ""}" data-tab="seo">SEO · 품질 점검</button>
+      <button type="button" class="subtab ${state.activePostTab === "meta" ? "active" : ""}" data-tab="meta">제목 · 태그 · 출처</button>
+    </div>
+
+    <div class="workbench-body" id="post-tab-panel"></div>
+  `;
+
+  document.getElementById("act-copy-title").addEventListener("click", () => {
+    copyText(post.title, "대표 제목을 복사했습니다.");
+  });
+  document.getElementById("act-copy-tags").addEventListener("click", () => {
+    const csv = post.tags_csv || (post.tags || []).join(", ");
+    copyText(csv, `추천 태그 ${(post.tags || []).length}개를 복사했습니다.`);
+  });
+  document.getElementById("act-copy-html").addEventListener("click", () => {
+    copyText(post._decodedHtml, "애드센스 포함 전체 HTML을 복사했습니다. 티스토리 HTML 모드에 붙여넣으세요.");
+  });
+  document.getElementById("act-toggle-done").addEventListener("click", () => {
+    togglePublished(post.id);
+  });
+
+  contentEl.querySelectorAll("#post-subtabs .subtab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.activePostTab = btn.dataset.tab;
+      contentEl.querySelectorAll("#post-subtabs .subtab").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderPostTabPanel(post);
+    });
+  });
+
+  renderPostTabPanel(post);
+}
+
+function renderPostTabPanel(post) {
+  const panel = document.getElementById("post-tab-panel");
+  if (!panel) return;
+
+  if (state.activePostTab === "preview") {
+    const safePreview = buildPreviewHtml(post._decodedHtml);
+    panel.innerHTML = `<div class="preview-frame">${safePreview}</div>`;
+    return;
+  }
+
+  if (state.activePostTab === "html") {
+    panel.innerHTML = `
+      <div class="code-toolbar">
+        <span class="meta-pill">티스토리 에디터 우측 상단 [기본모드 → HTML] 전환 후 그대로 붙여넣으세요.</span>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn-ghost" id="btn-copy-clean-html">광고 제외 HTML 복사</button>
+          <button type="button" class="btn-primary" id="btn-copy-full-html-2">광고 포함 전체 HTML 복사</button>
+        </div>
+      </div>
+      <pre class="code-view">${escapeHtml(post._decodedHtml)}</pre>
+    `;
+    document.getElementById("btn-copy-clean-html").addEventListener("click", () => {
+      copyText(post._cleanHtml, "광고를 제외한 순수 HTML을 복사했습니다.");
+    });
+    document.getElementById("btn-copy-full-html-2").addEventListener("click", () => {
+      copyText(post._decodedHtml, "애드센스 포함 전체 HTML을 복사했습니다.");
+    });
+    return;
+  }
+
+  if (state.activePostTab === "seo") {
+    const a = post.audit || {};
+    const checks = a.checks || [];
+    panel.innerHTML = `
+      <div class="audit-summary">
+        <div class="audit-metric">
+          <span>SEO 종합 점수</span>
+          <strong>${a.seo_score ?? "-"} / 100</strong>
+        </div>
+        <div class="audit-metric">
+          <span>순수 본문 분량</span>
+          <strong>${Number(a.char_count_total || 0).toLocaleString("ko-KR")}자</strong>
+        </div>
+        <div class="audit-metric">
+          <span>예상 읽기 시간</span>
+          <strong>약 ${a.reading_minutes || "-"}분</strong>
+        </div>
+        <div class="audit-metric">
+          <span>애드센스 슬롯</span>
+          <strong>디스플레이 ${a.ads_display_count ?? 0} · 멀티플렉스 ${a.ads_multiplex_count ?? 0}</strong>
+        </div>
+      </div>
+
+      <ul class="audit-list">
+        ${checks
+          .map(
+            (c) => `
+          <li class="audit-row ${c.passed ? "pass" : "fail"}">
+            <div>
+              <div class="audit-row-title">${escapeHtml(c.label)}</div>
+              <div class="audit-row-detail">${escapeHtml(c.detail)}</div>
+            </div>
+            <span class="${c.passed ? "pill-pass" : "pill-warn"}">${c.passed ? "통과" : "확인 필요"}</span>
+          </li>
+        `
+          )
+          .join("")}
+      </ul>
+    `;
+    return;
+  }
+
+  if (state.activePostTab === "meta") {
+    const allTitles = [
+      { label: "대표 SEO 제목", value: post.title },
+      ...(post.alt_titles || []).map((t, i) => ({ label: `대안 제목 ${i + 1}`, value: t })),
+    ];
+    const tags = post.tags || [];
+    const sources = post.official_sources || [];
+
+    panel.innerHTML = `
+      <div class="meta-block">
+        <div class="meta-block-head">
+          <h4>추천 제목 (${allTitles.length}종)</h4>
+        </div>
+        ${allTitles
+          .map(
+            (t, idx) => `
+          <div class="copy-line-item">
+            <div>
+              <span class="cat-tag" style="margin-right:6px;">${escapeHtml(t.label)}</span>
+              <span>${escapeHtml(t.value)}</span>
+            </div>
+            <button type="button" class="btn-secondary" data-copy-title-idx="${idx}">복사</button>
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+
+      <div class="meta-block">
+        <div class="meta-block-head">
+          <h4>추천 태그 (${tags.length}개 · 클릭하면 개별 복사)</h4>
+          <button type="button" class="btn-secondary" id="btn-copy-all-tags-tab">쉼표 구분 전체 복사</button>
+        </div>
+        <div class="tag-cloud">
+          ${tags
+            .map(
+              (tag) =>
+                `<button type="button" class="tag-chip-btn" data-copy-tag="${escapeHtml(tag)}">#${escapeHtml(tag)}</button>`
+            )
+            .join("")}
+        </div>
+      </div>
+
+      <div class="meta-block">
+        <div class="meta-block-head">
+          <h4>검색 결과 요약문 (메타 설명)</h4>
+          <button type="button" class="btn-secondary" id="btn-copy-meta-desc">복사</button>
+        </div>
+        <p style="margin:0; font-size:14px; color:var(--ink-secondary);">${escapeHtml(post.meta_description || "-")}</p>
+      </div>
+
+      <div class="meta-block">
+        <div class="meta-block-head">
+          <h4>핵심 키워드 및 공식 참고 출처</h4>
+        </div>
+        <p style="margin:0 0 8px; font-size:13.5px;"><strong>메인 키워드:</strong> ${escapeHtml(post.main_keyword || "-")}</p>
+        <p style="margin:0 0 12px; font-size:13.5px; color:var(--ink-muted);"><strong>서브 키워드:</strong> ${escapeHtml((post.sub_keywords || []).join(", "))}</p>
+        <ul style="margin:0; padding-left:18px; font-size:13.5px; line-height:1.8;">
+          ${sources
+            .map(
+              (s) =>
+                `<li><a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.name)} (${escapeHtml(s.url)})</a></li>`
+            )
+            .join("")}
+        </ul>
+      </div>
+    `;
+
+    panel.querySelectorAll("[data-copy-title-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const item = allTitles[Number(btn.dataset.copyTitleIdx)];
+        copyText(item.value, `${item.label}을 복사했습니다.`);
+      });
+    });
+
+    panel.querySelectorAll("[data-copy-tag]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        copyText(btn.dataset.copyTag, `태그 '${btn.dataset.copyTag}'를 복사했습니다.`);
+      });
+    });
+
+    document.getElementById("btn-copy-all-tags-tab").addEventListener("click", () => {
+      copyText(post.tags_csv || tags.join(", "), "전체 태그를 복사했습니다.");
+    });
+
+    document.getElementById("btn-copy-meta-desc").addEventListener("click", () => {
+      copyText(post.meta_description || "", "메타 설명을 복사했습니다.");
+    });
+  }
+}
+
+// ============================================================================
+// 자동 실행 기록 뷰
+// ============================================================================
+function renderRuns() {
+  const updatedEl = document.getElementById("runs-updated-at");
+  if (updatedEl) {
+    updatedEl.textContent = state.runsUpdatedAt ? `최근 기록: ${formatKst(state.runsUpdatedAt)}` : "기록 없음";
+  }
+
+  const tbody = document.getElementById("runs-tbody");
+  if (!state.runs.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">아직 기록된 자동 실행 이력이 없습니다.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = state.runs
+    .map((r) => {
+      const statusLabel = r.status === "success" ? "성공" : r.status === "partial" ? "부분성공" : "실패";
+      const triggerLabel = r.trigger === "cron" ? "자동 Cron" : "수동 실행";
+      return `
+        <tr>
+          <td>${escapeHtml(formatKst(r.finished_at || r.started_at))}</td>
+          <td>${escapeHtml(triggerLabel)}</td>
+          <td><span class="run-badge ${escapeHtml(r.status)}">${statusLabel}</span></td>
+          <td>${r.generated_count ?? 0} / ${r.requested_count ?? 0}편</td>
+          <td>${r.avg_chars ? `${Number(r.avg_chars).toLocaleString("ko-KR")}자` : "-"}</td>
+          <td>${r.avg_seo_score ? `${r.avg_seo_score}점` : "-"}</td>
+          <td>${r.duration_sec ? `${r.duration_sec}초` : "-"}</td>
+          <td>${escapeHtml(r.message || "-")}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+// ============================================================================
+// 프롬프트 센터 & 서버 스크립트 뷰
+// ============================================================================
+async function loadPromptTab() {
+  const activeBtn = document.querySelector("#prompt-tabs .subtab.active");
+  const filePath = activeBtn?.dataset.file || "prompts/blog-post-prompt.md";
+  document.getElementById("prompt-file-path").textContent = filePath;
+  const view = document.getElementById("prompt-code-view");
+  view.textContent = "파일을 불러오는 중...";
+  try {
+    view.textContent = await fetchTextFile(filePath);
+  } catch (err) {
+    view.textContent = `파일을 불러오지 못했습니다: ${err.message}`;
+  }
+}
+
+async function loadScriptTab() {
+  const activeBtn = document.querySelector("#script-tabs .subtab.active");
+  const filePath = activeBtn?.dataset.file || "scripts/run-daily.sh";
+  document.getElementById("script-file-path").textContent = filePath;
+  const view = document.getElementById("script-code-view");
+  view.textContent = "파일을 불러오는 중...";
+  try {
+    view.textContent = await fetchTextFile(filePath);
+  } catch (err) {
+    view.textContent = `파일을 불러오지 못했습니다: ${err.message}`;
+  }
+}
+
+// ============================================================================
+// 설정 및 운영 점검 뷰
+// ============================================================================
+async function renderSettingsView() {
+  const s = state.settings || {};
+  const g = s.generation || {};
+  const ad = s.adsense || {};
+  const cron = s.cron || {};
+
+  document.getElementById("settings-kv").innerHTML = `
+    <dt>대상 티스토리</dt><dd><a href="${escapeHtml(s.blog?.url || "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.blog?.url || "-")}</a></dd>
+    <dt>대시보드 주소</dt><dd>${escapeHtml(s.dashboard?.url || "-")}</dd>
+    <dt>하루 생성 목표</dt><dd>${g.posts_per_day ?? 3}편 (최소 ${Number(g.min_chars_total || 4000).toLocaleString("ko-KR")}자 이상)</dd>
+    <dt>Cron 스케줄</dt><dd>${escapeHtml(cron.schedule_human || "-")} (<code>${escapeHtml(cron.schedule || "-")}</code>)</dd>
+    <dt>agy 모델 설정</dt><dd>${escapeHtml(g.agy_model || "서버 기본 모델")} · 추론 강도: ${escapeHtml(g.agy_effort || "high")}</dd>
+    <dt>서버 임시파일 삭제</dt><dd>${g.cleanup_server_temp !== false ? "푸시 후 즉시 삭제 (서버 미보관)" : "유지"}</dd>
+  `;
+
+  document.getElementById("adsense-kv").innerHTML = `
+    <dt>게시자 ID</dt><dd><code>${escapeHtml(ad.client || "-")}</code></dd>
+    <dt>디스플레이 슬롯</dt><dd><code>${escapeHtml(ad.display_slot || "-")}</code> (본문 ${ad.display_count ?? 2}곳)</dd>
+    <dt>광고 단위명</dt><dd>${escapeHtml(ad.display_comment || "-")}</dd>
+    <dt>하단 멀티플렉스</dt><dd><code>${escapeHtml(ad.multiplex_slot || "-")}</code> (글 최하단 1곳)</dd>
+  `;
+
+  const histCount = document.getElementById("history-count");
+  histCount.textContent = `${state.history.length}건`;
+  const histTbody = document.getElementById("history-tbody");
+  if (!state.history.length) {
+    histTbody.innerHTML = `<tr><td colspan="4" class="empty-cell">아직 누적된 주제 이력이 없습니다.</td></tr>`;
+  } else {
+    histTbody.innerHTML = state.history
+      .map(
+        (h) => `
+      <tr>
+        <td>${escapeHtml(h.date)}</td>
+        <td><span class="cat-tag">${escapeHtml(h.category || "-")}</span></td>
+        <td>${escapeHtml(h.policy_name)}</td>
+        <td>${escapeHtml(h.main_keyword)}</td>
+      </tr>
+    `
+      )
+      .join("");
+  }
+
+  try {
+    const [cfgTxt, robotsTxt] = await Promise.all([
+      fetchTextFile("config/settings.json"),
+      fetchTextFile("robots.txt").catch(() => "(robots.txt 없음)"),
+    ]);
+    document.getElementById("config-code-view").textContent =
+      `// config/settings.json\n${cfgTxt}\n\n# robots.txt\n${robotsTxt}`;
+  } catch (err) {
+    document.getElementById("config-code-view").textContent = `불러오기 실패: ${err.message}`;
+  }
+}
+
+// ============================================================================
+// 이벤트 바인딩
+// ============================================================================
+function switchView(viewName) {
+  state.activeView = viewName;
+  document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+  document.getElementById(`view-${viewName}`)?.classList.add("active");
+
+  document.querySelectorAll("#desktop-nav .nav-item, #mobile-nav .mob-tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.view === viewName);
+  });
+
+  if (viewName === "prompts") loadPromptTab();
+  if (viewName === "cron") loadScriptTab();
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function bindEvents() {
+  document.querySelectorAll("#desktop-nav .nav-item, #mobile-nav .mob-tab").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  document.getElementById("btn-refresh")?.addEventListener("click", () => {
+    loadAllData().then(() => showToast("최신 데이터를 다시 불러왔습니다."));
+  });
+  document.getElementById("btn-refresh-mobile")?.addEventListener("click", () => {
+    loadAllData().then(() => showToast("최신 데이터를 다시 불러왔습니다."));
+  });
+
+  document.getElementById("btn-mobile-back")?.addEventListener("click", () => {
+    document.getElementById("posts-layout")?.classList.remove("mobile-detail-open");
+  });
+
+  document.getElementById("search-input")?.addEventListener("input", (e) => {
+    state.filterQuery = e.target.value;
+    renderPostList();
+  });
+
+  document.getElementById("category-filter")?.addEventListener("change", (e) => {
+    state.filterCategory = e.target.value;
+    renderPostList();
+  });
+
+  document.querySelectorAll(".segmented .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.filterStatus = btn.dataset.status;
+      document.querySelectorAll(".segmented .seg-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderPostList();
+    });
+  });
+
+  document.querySelectorAll("#prompt-tabs .subtab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#prompt-tabs .subtab").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      loadPromptTab();
+    });
+  });
+
+  document.getElementById("btn-copy-prompt")?.addEventListener("click", () => {
+    copyText(document.getElementById("prompt-code-view").textContent, "프롬프트 원문을 복사했습니다.");
+  });
+
+  document.querySelectorAll("#script-tabs .subtab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#script-tabs .subtab").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      loadScriptTab();
+    });
+  });
+
+  document.getElementById("btn-copy-script")?.addEventListener("click", () => {
+    copyText(document.getElementById("script-code-view").textContent, "스크립트 원문을 복사했습니다.");
+  });
+
+  document.querySelectorAll("[data-copy-prev]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const pre = btn.previousElementSibling;
+      if (pre) copyText(pre.textContent.trim(), "명령어를 복사했습니다.");
+    });
+  });
+
+  document.getElementById("btn-copy-config")?.addEventListener("click", async () => {
+    try {
+      const raw = await fetchTextFile("config/settings.json");
+      copyText(raw, "설정 JSON을 복사했습니다.");
+    } catch {
+      showToast("설정을 복사하지 못했습니다.");
+    }
+  });
+
+  document.getElementById("btn-export-state")?.addEventListener("click", () => {
+    copyText(JSON.stringify(state.publishedMap), "발행 완료 백업 데이터를 복사했습니다. 다른 기기에서 불러오세요.");
+  });
+
+  document.getElementById("btn-import-state")?.addEventListener("click", () => {
+    const raw = window.prompt("다른 기기에서 복사한 발행 상태 백업 문자열(JSON)을 붙여넣어 주세요.");
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed !== "object" || Array.isArray(parsed) || parsed === null) {
+        throw new Error("형식 오류");
+      }
+      state.publishedMap = { ...state.publishedMap, ...parsed };
+      savePublishedMap();
+      renderStats();
+      renderPostList();
+      if (state.selectedPostId && state.postCache.has(state.selectedPostId)) {
+        renderPostDetail(state.postCache.get(state.selectedPostId));
+      }
+      showToast("발행 완료 상태를 병합해 불러왔습니다.");
+    } catch {
+      showToast("올바른 JSON 형식이 아닙니다. 다시 확인해 주세요.");
+    }
+  });
+}
+
+bindEvents();
+loadAllData();

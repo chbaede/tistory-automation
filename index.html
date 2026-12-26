@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>스마트인포 데스크 · 복지 정책 자동화 대시보드</title>
+  <!-- 검색엔진 크롤링 및 색인 전면 차단 -->
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
+  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet" />
+  <meta name="Yeti" content="noindex, nofollow, noarchive, nosnippet" />
+  <meta name="bingbot" content="noindex, nofollow" />
+  <meta name="theme-color" content="#141B2D" />
+
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 데스크톱 좌측 내비게이션 -->
+    <aside class="sidebar" aria-label="주 메뉴">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">스</div>
+        <div>
+          <h1 class="brand-title">스마트인포 데스크</h1>
+          <p class="brand-sub">복지 정책 발행 워크벤치</p>
+        </div>
+      </div>
+
+      <nav class="side-nav" id="desktop-nav">
+        <button class="nav-item active" data-view="posts" type="button">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          </span>
+          <span>발행 글 관리</span>
+          <span class="nav-badge" id="badge-pending">0</span>
+        </button>
+
+        <button class="nav-item" data-view="runs" type="button">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+          </span>
+          <span>자동 실행 기록</span>
+        </button>
+
+        <button class="nav-item" data-view="prompts" type="button">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          </span>
+          <span>프롬프트 센터</span>
+        </button>
+
+        <button class="nav-item" data-view="cron" type="button">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><polyline points="8 10 11 13 8 16"/><line x1="13" y1="16" x2="17" y2="16"/></svg>
+          </span>
+          <span>서버 Cron · 스크립트</span>
+        </button>
+
+        <button class="nav-item" data-view="settings" type="button">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </span>
+          <span>설정 · 운영 점검</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a class="ext-btn primary" id="link-tistory-write" href="https://smartinfo-desk.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">
+          티스토리 글쓰기 열기
+        </a>
+        <div class="sidebar-links">
+          <a id="link-tistory-blog" href="https://smartinfo-desk.tistory.com/" target="_blank" rel="noopener noreferrer">블로그 홈</a>
+          <a id="link-github-repo" href="https://github.com/chbaede/tistory-automation" target="_blank" rel="noopener noreferrer">GitHub 저장소</a>
+        </div>
+        <div class="robots-pill">검색엔진 차단 적용됨</div>
+      </div>
+    </aside>
+
+    <!-- 모바일 상단 헤더 -->
+    <header class="mobile-header">
+      <div class="mobile-brand">
+        <span class="brand-mark small" aria-hidden="true">스</span>
+        <span class="mobile-title">스마트인포 데스크</span>
+      </div>
+      <div class="mobile-header-actions">
+        <a class="btn-chip" href="https://smartinfo-desk.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">티스토리 쓰기</a>
+        <button class="btn-chip" id="btn-refresh-mobile" type="button">새로고침</button>
+      </div>
+    </header>
+
+    <!-- 메인 콘텐츠 영역 -->
+    <main class="main-area">
+      <!-- 상단 상태 요약 바 -->
+      <section class="status-strip" aria-label="운영 현황 요약">
+        <div class="stat-cell">
+          <span class="stat-label">전체 생성 글</span>
+          <strong class="stat-value" id="stat-total">-</strong>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-label">발행 대기</span>
+          <strong class="stat-value accent" id="stat-pending">-</strong>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-label">발행 완료</span>
+          <strong class="stat-value success" id="stat-published">-</strong>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-label">최근 자동 실행</span>
+          <strong class="stat-value small" id="stat-last-run">-</strong>
+        </div>
+        <div class="stat-actions">
+          <button class="btn-ghost" id="btn-refresh" type="button">데이터 새로고침</button>
+        </div>
+      </section>
+
+      <!-- [뷰 1] 발행 글 관리 (마스터-디테일 워크벤치) -->
+      <section class="view active" id="view-posts">
+        <div class="posts-layout" id="posts-layout">
+          <!-- 좌측 글 목록 -->
+          <div class="post-list-pane">
+            <div class="filter-bar">
+              <input type="search" id="search-input" class="search-input" placeholder="제목, 키워드, 태그 검색..." aria-label="글 검색" />
+              <div class="filter-row">
+                <select id="category-filter" class="select-input" aria-label="카테고리 필터">
+                  <option value="all">전체 카테고리</option>
+                </select>
+                <div class="segmented" role="group" aria-label="발행 상태 필터">
+                  <button type="button" class="seg-btn active" data-status="all">전체</button>
+                  <button type="button" class="seg-btn" data-status="pending">대기</button>
+                  <button type="button" class="seg-btn" data-status="published">완료</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="post-list" id="post-list" role="list">
+              <div class="empty-state">글 목록을 불러오는 중입니다...</div>
+            </div>
+          </div>
+
+          <!-- 우측 발행 워크벤치 -->
+          <div class="post-detail-pane" id="post-detail-pane">
+            <div class="mobile-detail-top">
+              <button type="button" class="btn-back" id="btn-mobile-back">← 글 목록으로</button>
+              <span class="mobile-detail-status" id="mobile-detail-status"></span>
+            </div>
+
+            <div id="post-detail-content" class="detail-empty">
+              <p>왼쪽 목록에서 글을 선택하면 미리보기와 원클릭 복사 도구가 표시됩니다.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- [뷰 2] 자동 실행 기록 -->
+      <section class="view" id="view-runs">
+        <div class="section-head">
+          <div>
+            <h2>자동 실행 기록</h2>
+            <p>서버 Cron 및 수동 실행 이력과 성공·실패 상세 내역을 확인합니다.</p>
+          </div>
+          <span class="meta-pill" id="runs-updated-at">업데이트 확인 중</span>
+        </div>
+
+        <div class="panel">
+          <div class="table-wrap">
+            <table class="data-table" id="runs-table">
+              <thead>
+                <tr>
+                  <th>실행 시각 (KST)</th>
+                  <th>구분</th>
+                  <th>상태</th>
+                  <th>생성 편수</th>
+                  <th>평균 글자수</th>
+                  <th>평균 SEO</th>
+                  <th>소요시간</th>
+                  <th>상세 메시지</th>
+                </tr>
+              </thead>
+              <tbody id="runs-tbody">
+                <tr><td colspan="8" class="empty-cell">실행 기록을 불러오는 중입니다...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- [뷰 3] 프롬프트 센터 -->
+      <section class="view" id="view-prompts">
+        <div class="section-head">
+          <div>
+            <h2>프롬프트 센터</h2>
+            <p>서버 자동화가 실제로 사용하는 주제 발굴·글 작성 프롬프트와 JSON 스키마 원문입니다.</p>
+          </div>
+        </div>
+
+        <div class="subtab-bar" id="prompt-tabs">
+          <button type="button" class="subtab active" data-file="prompts/blog-post-prompt.md">글 작성 프롬프트</button>
+          <button type="button" class="subtab" data-file="prompts/topic-discovery-prompt.md">주제 발굴 프롬프트</button>
+          <button type="button" class="subtab" data-file="schemas/post.schema.json">글 출력 스키마</button>
+          <button type="button" class="subtab" data-file="schemas/topics.schema.json">주제 출력 스키마</button>
+        </div>
+
+        <div class="panel code-panel">
+          <div class="code-panel-head">
+            <span class="file-path" id="prompt-file-path">prompts/blog-post-prompt.md</span>
+            <button type="button" class="btn-secondary" id="btn-copy-prompt">전체 복사</button>
+          </div>
+          <pre class="code-view" id="prompt-code-view">불러오는 중...</pre>
+        </div>
+      </section>
+
+      <!-- [뷰 4] 서버 Cron · 스크립트 -->
+      <section class="view" id="view-cron">
+        <div class="section-head">
+          <div>
+            <h2>서버 Cron 설정 및 자동화 스크립트</h2>
+            <p>서버에 설치된 <code>agy</code> CLI로 매일 최신 복지 정책 글을 생성해 GitHub에 자동 저장하는 방법입니다. 생성된 글은 서버 디스크에 남지 않습니다.</p>
+          </div>
+        </div>
+
+        <div class="guide-grid">
+          <article class="panel guide-step">
+            <div class="step-num">1단계</div>
+            <h3>서버 사전 확인 (agy 로그인 · Git 푸시 권한)</h3>
+            <p>서버에서 <code>agy</code> 인증과 <code>chbaede/tistory-automation</code> 저장소 푸시 권한(SSH 키 또는 PAT)을 한 번만 확인합니다.</p>
+            <div class="cmd-box">
+              <pre>agy login
+agy --version
+git ls-remote https://github.com/chbaede/tistory-automation.git</pre>
+              <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
+            </div>
+          </article>
+
+          <article class="panel guide-step">
+            <div class="step-num">2단계</div>
+            <h3>실행 스크립트 서버 배치 (글은 저장 안 됨)</h3>
+            <p>실행기 스크립트 2개만 서버에 내려받습니다. 실제 실행 시에는 <code>/tmp</code> 임시 폴더에서 생성·푸시 후 즉시 삭제됩니다.</p>
+            <div class="cmd-box">
+              <pre>mkdir -p ~/tistory-automation-runner
+curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-daily.sh -o ~/tistory-automation-runner/run-daily.sh
+curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/install-cron.sh -o ~/tistory-automation-runner/install-cron.sh
+chmod +x ~/tistory-automation-runner/*.sh</pre>
+              <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
+            </div>
+          </article>
+
+          <article class="panel guide-step">
+            <div class="step-num">3단계</div>
+            <h3>매일 자동 실행 Cron 등록</h3>
+            <p>기본값은 매일 오전 7시(KST)에 3편 자동 생성입니다. 원하면 <code>--schedule</code>로 시간을 바꿀 수 있습니다.</p>
+            <div class="cmd-box">
+              <pre>~/tistory-automation-runner/install-cron.sh --schedule "0 7 * * *"
+~/tistory-automation-runner/install-cron.sh --status</pre>
+              <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
+            </div>
+          </article>
+
+          <article class="panel guide-step">
+            <div class="step-num">4단계</div>
+            <h3>즉시 1편 테스트 실행 및 확인</h3>
+            <p>등록 직후 아래 명령으로 1편만 시험 생성하면 약 1~3분 뒤 GitHub 푸시와 함께 이 대시보드에 새 글과 실행 기록이 나타납니다.</p>
+            <div class="cmd-box">
+              <pre>~/tistory-automation-runner/install-cron.sh --test</pre>
+              <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
+            </div>
+          </article>
+        </div>
+
+        <div class="subtab-bar" id="script-tabs">
+          <button type="button" class="subtab active" data-file="scripts/run-daily.sh">run-daily.sh (메인 실행기)</button>
+          <button type="button" class="subtab" data-file="scripts/install-cron.sh">install-cron.sh (Cron 등록)</button>
+          <button type="button" class="subtab" data-file="scripts/post_processor.py">post_processor.py (애드센스·SEO 검증)</button>
+        </div>
+
+        <div class="panel code-panel">
+          <div class="code-panel-head">
+            <span class="file-path" id="script-file-path">scripts/run-daily.sh</span>
+            <button type="button" class="btn-secondary" id="btn-copy-script">전체 복사</button>
+          </div>
+          <pre class="code-view" id="script-code-view">불러오는 중...</pre>
+        </div>
+      </section>
+
+      <!-- [뷰 5] 설정 · 운영 점검 -->
+      <section class="view" id="view-settings">
+        <div class="section-head">
+          <div>
+            <h2>설정 및 운영 점검</h2>
+            <p>자동화 설정, 애드센스 슬롯, 검색엔진 차단 상태, 중복 방지 주제 이력을 한눈에 확인합니다.</p>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <article class="panel">
+            <h3>핵심 운영 설정</h3>
+            <dl class="kv-list" id="settings-kv"></dl>
+          </article>
+
+          <article class="panel">
+            <h3>구글 애드센스 적용 현황</h3>
+            <dl class="kv-list" id="adsense-kv"></dl>
+            <p class="helper-note">본문 중간 디스플레이 광고 2곳과 맨 하단 멀티플렉스 광고 1곳이 문단 경계에 자연스럽게 자동 삽입됩니다. 대시보드 미리보기에서는 정책 보호를 위해 광고 스크립트를 실행하지 않고 위치 표시 상자만 보여줍니다.</p>
+          </article>
+
+          <article class="panel">
+            <h3>검색엔진 차단 및 GitHub Pages 점검</h3>
+            <ul class="check-list" id="protection-checks">
+              <li class="ok"><strong>robots.txt 차단:</strong> 모든 검색봇(Googlebot, Yeti, Daum, AI 봇) 접근 금지</li>
+              <li class="ok"><strong>HTML 메타 태그:</strong> noindex, nofollow, noarchive 적용</li>
+              <li class="ok"><strong>본문 Base64 분리:</strong> 원문 HTML 파일 미노출로 티스토리 중복 문서 방지</li>
+              <li class="ok"><strong>커스텀 도메인:</strong> CNAME 파일에 <code>tauto.yocto.co.kr</code> 설정 완료</li>
+            </ul>
+            <p class="helper-note">GitHub 저장소 Settings → Pages에서 Source를 <strong>Deploy from a branch (main / root)</strong>로 맞추고, Custom domain에 <code>tauto.yocto.co.kr</code> 입력 후 Enforce HTTPS를 켜 두세요.</p>
+          </article>
+
+          <article class="panel">
+            <h3>발행 완료 상태 백업 · 기기 동기화</h3>
+            <p class="helper-note">정적 대시보드이므로 ‘발행 완료’ 체크 상태는 현재 브라우저에 저장됩니다. 데스크톱과 모바일 간 체크 상태를 옮기려면 아래 백업 문자열을 복사해 다른 기기에서 불러오세요.</p>
+            <div class="sync-actions">
+              <button type="button" class="btn-secondary" id="btn-export-state">발행 상태 복사</button>
+              <button type="button" class="btn-ghost" id="btn-import-state">다른 기기 상태 불러오기</button>
+            </div>
+          </article>
+        </div>
+
+        <article class="panel" style="margin-top: 20px;">
+          <div class="panel-inline-head">
+            <h3>중복 방지 주제 이력</h3>
+            <span class="meta-pill" id="history-count">0건</span>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>작성일</th>
+                  <th>카테고리</th>
+                  <th>복지 정책명</th>
+                  <th>메인 키워드</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody">
+                <tr><td colspan="4" class="empty-cell">이력을 불러오는 중입니다...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <div class="panel code-panel" style="margin-top: 20px;">
+          <div class="code-panel-head">
+            <span class="file-path">config/settings.json &amp; robots.txt</span>
+            <button type="button" class="btn-secondary" id="btn-copy-config">설정 JSON 복사</button>
+          </div>
+          <pre class="code-view" id="config-code-view">불러오는 중...</pre>
+        </div>
+      </section>
+    </main>
+
+    <!-- 모바일 하단 탭 바 -->
+    <nav class="mobile-tabbar" id="mobile-nav" aria-label="모바일 하단 메뉴">
+      <button class="mob-tab active" data-view="posts" type="button">
+        <span>글 관리</span>
+      </button>
+      <button class="mob-tab" data-view="runs" type="button">
+        <span>실행기록</span>
+      </button>
+      <button class="mob-tab" data-view="prompts" type="button">
+        <span>프롬프트</span>
+      </button>
+      <button class="mob-tab" data-view="cron" type="button">
+        <span>Cron</span>
+      </button>
+      <button class="mob-tab" data-view="settings" type="button">
+        <span>설정</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 복사 완료 / 알림 토스트 -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="assets/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+{
+  "project_name": "스마트인포 데스크 자동화",
+  "blog": {
+    "name": "스마트인포 데스크",
+    "url": "https://smartinfo-desk.tistory.com/",
+    "new_post_url": "https://smartinfo-desk.tistory.com/manage/newpost",
+    "platform": "tistory"
+  },
+  "dashboard": {
+    "url": "https://tauto.yocto.co.kr",
+    "repo_url": "https://github.com/chbaede/tistory-automation",
+    "branch": "main",
+    "language": "ko"
+  },
+  "generation": {
+    "posts_per_day": 3,
+    "min_posts_per_day": 2,
+    "max_posts_per_day": 3,
+    "min_chars_total": 4000,
+    "target_chars_range": "4300~5500",
+    "max_retries_per_post": 1,
+    "agy_model": "",
+    "agy_effort": "high",
+    "topic_timeout": "240s",
+    "post_timeout": "480s",
+    "cleanup_server_temp": true
+  },
+  "categories": [
+    "청년·일자리",
+    "민생·생활지원",
+    "신혼·육아·출산",
+    "주거·금융지원",
+    "중장년·시니어",
+    "건강·의료·돌봄"
+  ],
+  "adsense": {
+    "client": "ca-pub-6854824605420161",
+    "display_slot": "9426228178",
+    "display_comment": "스마트인포_디스플레이광고",
+    "display_count": 2,
+    "multiplex_slot": "3998220215",
+    "multiplex_at_bottom": true,
+    "include_loader_script": true,
+    "policy_notes": [
+      "광고 위장 및 클릭 유도 문구 절대 금지",
+      "본문 단락 경계의 자연스러운 여백(상하 32px)에 배치",
+      "최상단 첫 화면(Above the fold) 과밀 광고 방지"
+    ]
+  },
+  "cron": {
+    "timezone": "Asia/Seoul",
+    "schedule": "0 7 * * *",
+    "schedule_human": "매일 오전 07:00 (KST)",
+    "alternative_schedules": [
+      {
+        "label": "매일 1회 일괄 생성 (권장)",
+        "cron": "0 7 * * *",
+        "note": "오전 7시에 3편 한 번에 생성 후 GitHub 푸시"
+      },
+      {
+        "label": "오전/오후 분산 생성",
+        "cron": "0 7,18 * * *",
+        "note": "POSTS_PER_DAY=1 또는 2로 설정해 하루 2회 분산 실행"
+      }
+    ]
+  },
+  "seo_protection": {
+    "robots_txt": true,
+    "meta_noindex": true,
+    "base64_encoded_html": true,
+    "nojekyll": true
+  }
+}

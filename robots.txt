@@ -1,0 +1,27 @@
+# 검색엔진 크롤링 및 색인 전면 차단 (티스토리 원본 글 중복 문서 방지)
+User-agent: *
+Disallow: /
+
+User-agent: Googlebot
+Disallow: /
+
+User-agent: Yeti
+Disallow: /
+
+User-agent: Daum
+Disallow: /
+
+User-agent: Bingbot
+Disallow: /
+
+User-agent: GPTBot
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: ClaudeBot
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /

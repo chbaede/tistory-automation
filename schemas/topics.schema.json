@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DailyWelfareTopics",
+  "type": "object",
+  "required": ["date", "topics"],
+  "additionalProperties": false,
+  "properties": {
+    "date": {
+      "type": "string",
+      "description": "선정 기준일 (YYYY-MM-DD)"
+    },
+    "topics": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "required": [
+          "slug",
+          "policy_name",
+          "category",
+          "main_keyword",
+          "sub_keywords",
+          "target_audience",
+          "why_trending",
+          "key_facts",
+          "official_sources"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "영문 소문자와 하이픈으로 된 짧은 식별자 (예: youth-future-savings-2026)"
+          },
+          "policy_name": {
+            "type": "string",
+            "description": "공식 복지 정책명"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "청년·일자리",
+              "민생·생활지원",
+              "신혼·육아·출산",
+              "주거·금융지원",
+              "중장년·시니어",
+              "건강·의료·돌봄"
+            ]
+          },
+          "main_keyword": {
+            "type": "string",
+            "description": "검색량과 클릭 의도가 높은 대표 메인 키워드"
+          },
+          "sub_keywords": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 4,
+            "maxItems": 8,
+            "description": "함께 공략할 롱테일 서브 키워드"
+          },
+          "target_audience": {
+            "type": "string",
+            "description": "핵심 대상 독자층"
+          },
+          "why_trending": {
+            "type": "string",
+            "description": "지금 사람들이 이 주제를 검색하고 클릭할 이유"
+          },
+          "key_facts": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 4,
+            "maxItems": 10,
+            "description": "웹 검색으로 확인한 최신 핵심 사실(지원 금액, 자격, 일정, 변화점)"
+          },
+          "official_sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "url"],
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string" },
+                "url": { "type": "string" }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 4
+          }
+        }
+      }
+    }
+  }
+}

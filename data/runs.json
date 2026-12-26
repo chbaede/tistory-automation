@@ -1,0 +1,24 @@
+{
+  "updated_at": "2026-12-27T07:26:38+09:00",
+  "runs": [
+    {
+      "run_id": "run-20261227-072638",
+      "started_at": "2026-12-27T07:26:38+09:00",
+      "finished_at": "2026-12-27T07:26:38+09:00",
+      "duration_sec": 42,
+      "trigger": "manual",
+      "status": "success",
+      "requested_count": 2,
+      "generated_count": 2,
+      "post_ids": [
+        "2026-12-27-youth-future-savings-2026",
+        "2026-12-27-national-employment-support-2026"
+      ],
+      "avg_chars": 6234,
+      "avg_seo_score": 100,
+      "model": "초기 구축 검증 샘플",
+      "host": "initial-setup",
+      "message": "초기 파이프라인 검증 및 2026년 최신 복지 정책 샘플 2편 생성 완료"
+    }
+  ]
+}

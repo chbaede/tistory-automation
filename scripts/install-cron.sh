@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# 스마트인포 데스크 — 서버 Cron 등록/확인/해제 도우미 스크립트
+# 사용법:
+#   ./scripts/install-cron.sh                       # 매일 오전 07:00 KST 등록
+#   ./scripts/install-cron.sh --schedule "0 8 * * *"
+#   ./scripts/install-cron.sh --status
+#   ./scripts/install-cron.sh --uninstall
+#   ./scripts/install-cron.sh --test                # 즉시 1편 테스트 실행
+# ==============================================================================
+
+set -euo pipefail
+
+SCHEDULE="0 7 * * *"
+ACTION="install"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RUNNER_PATH="$SCRIPT_DIR/run-daily.sh"
+LOG_FILE="${LOG_FILE:-$HOME/tistory-automation-cron.log}"
+CRON_TAG="# tistory-automation-daily"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --schedule)
+      SCHEDULE="$2"
+      shift 2
+      ;;
+    --status)
+      ACTION="status"
+      shift
+      ;;
+    --uninstall)
+      ACTION="uninstall"
+      shift
+      ;;
+    --test)
+      ACTION="test"
+      shift
+      ;;
+    -h|--help)
+      sed -n '2,10p' "$0"
+      exit 0
+      ;;
+    *)
+      echo "알 수 없는 옵션: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+case "$ACTION" in
+  status)
+    echo "=== 현재 등록된 자동화 Cron ==="
+    crontab -l 2>/dev/null | grep "$CRON_TAG" || echo "(등록된 작업이 없습니다)"
+    echo ""
+    echo "=== 최근 로그 (마지막 20줄) ==="
+    if [[ -f "$LOG_FILE" ]]; then
+      tail -n 20 "$LOG_FILE"
+    else
+      echo "(로그 파일이 아직 없습니다: $LOG_FILE)"
+    fi
+    ;;
+
+  uninstall)
+    EXISTING="$(crontab -l 2>/dev/null || true)"
+    printf '%s\n' "$EXISTING" | grep -v "$CRON_TAG" | crontab -
+    echo "✓ tistory-automation cron 작업이 해제되었습니다."
+    ;;
+
+  test)
+    echo "=== 즉시 테스트 실행 (1편 생성 후 GitHub 푸시) ==="
+    chmod +x "$RUNNER_PATH"
+    POSTS_PER_DAY=1 TRIGGER_SOURCE=manual "$RUNNER_PATH"
+    ;;
+
+  install)
+    chmod +x "$RUNNER_PATH"
+    AGY_BIN="$(command -v agy || true)"
+    if [[ -z "$AGY_BIN" ]]; then
+      echo "오류: 'agy' CLI가 설치되어 있지 않거나 PATH에 없습니다." >&2
+      exit 1
+    fi
+
+    BIN_DIR="$(dirname "$AGY_BIN")"
+    CRON_LINE="${SCHEDULE} TZ=Asia/Seoul PATH=${BIN_DIR}:/usr/local/bin:/usr/bin:/bin TRIGGER_SOURCE=cron ${RUNNER_PATH} >> ${LOG_FILE} 2>&1 ${CRON_TAG}"
+
+    EXISTING="$(crontab -l 2>/dev/null | grep -v "$CRON_TAG" || true)"
+    {
+      [[ -n "$EXISTING" ]] && printf '%s\n' "$EXISTING"
+      printf '%s\n' "$CRON_LINE"
+    } | crontab -
+
+    echo "✓ Cron 등록이 완료되었습니다!"
+    echo "  - 스케줄: ${SCHEDULE} (Asia/Seoul)"
+    echo "  - 실행 파일: ${RUNNER_PATH}"
+    echo "  - 로그 경로: ${LOG_FILE}"
+    echo ""
+    echo "다음 명령으로 즉시 1편 테스트 실행을 권장합니다:"
+    echo "  POSTS_PER_DAY=1 TRIGGER_SOURCE=manual ${RUNNER_PATH}"
+    ;;
+esac

@@ -1,0 +1,626 @@
+#!/usr/bin/env python3
+"""
+스마트인포 데스크 — 티스토리 복지 정책 자동화 후처리 & 품질 검증 엔진
+외부 패키지 의존성 없이 Python 3 표준 라이브러리만으로 동작합니다.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import datetime as dt
+import html
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+CONFIG_PATH = ROOT_DIR / "config" / "settings.json"
+PROMPTS_DIR = ROOT_DIR / "prompts"
+DATA_DIR = ROOT_DIR / "data"
+POSTS_DIR = DATA_DIR / "posts"
+INDEX_PATH = DATA_DIR / "posts-index.json"
+RUNS_PATH = DATA_DIR / "runs.json"
+HISTORY_PATH = DATA_DIR / "topics-history.json"
+
+KST = dt.timezone(dt.timedelta(hours=9))
+
+AI_CLICHE_PHRASES = [
+    "결론적으로",
+    "요약하자면",
+    "살펴보겠습니다",
+    "함께 알아보도록 하겠습니다",
+    "다양한 혜택이 마련되어 있습니다",
+    "지금까지 알아보았습니다",
+    "이 글을 통해 알아보았습니다",
+]
+
+ADSENSE_VIOLATION_PHRASES = [
+    "광고를 클릭",
+    "배너를 클릭",
+    "아래 광고를 눌러",
+    "위 광고를 눌러",
+    "광고를 눌러주세요",
+    "클릭하시면 지원",
+]
+
+
+def load_json(path: Path, default: Any) -> Any:
+    if not path.exists():
+        return default
+    with path.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_json(path: Path, payload: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+
+def load_settings() -> dict[str, Any]:
+    return load_json(CONFIG_PATH, {})
+
+
+def kst_now() -> dt.datetime:
+    return dt.datetime.now(KST)
+
+
+def build_display_ad_html(settings: dict[str, Any], include_loader: bool) -> str:
+    ad = settings.get("adsense", {})
+    client = ad.get("client", "ca-pub-6854824605420161")
+    slot = ad.get("display_slot", "9426228178")
+    comment = ad.get("display_comment", "스마트인포_디스플레이광고")
+
+    parts = [
+        '<div class="sid-ad-slot sid-ad-display" style="margin: 32px 0; text-align: center;">'
+    ]
+    if include_loader and ad.get("include_loader_script", True):
+        parts.append(
+            f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={client}"\n'
+            '     crossorigin="anonymous"></script>'
+        )
+    parts.append(f"<!-- {comment} -->")
+    parts.append(
+        '<ins class="adsbygoogle"\n'
+        '     style="display:block"\n'
+        f'     data-ad-client="{client}"\n'
+        f'     data-ad-slot="{slot}"\n'
+        '     data-ad-format="auto"\n'
+        '     data-full-width-responsive="true"></ins>\n'
+        "<script>\n"
+        "     (adsbygoogle = window.adsbygoogle || []).push({});\n"
+        "</script>"
+    )
+    parts.append("</div>")
+    return "\n".join(parts)
+
+
+def build_multiplex_ad_html(settings: dict[str, Any]) -> str:
+    ad = settings.get("adsense", {})
+    client = ad.get("client", "ca-pub-6854824605420161")
+    slot = ad.get("multiplex_slot", "3998220215")
+
+    return "\n".join(
+        [
+            '<div class="sid-ad-slot sid-ad-multiplex" style="margin: 36px 0 12px; text-align: center;">',
+            '<ins class="adsbygoogle"\n'
+            '     style="display:block"\n'
+            '     data-ad-format="autorelaxed"\n'
+            f'     data-ad-client="{client}"\n'
+            f'     data-ad-slot="{slot}"></ins>\n'
+            "<script>\n"
+            "     (adsbygoogle = window.adsbygoogle || []).push({});\n"
+            "</script>",
+            "</div>",
+        ]
+    )
+
+
+def strip_raw_scripts_and_ads(raw_html: str) -> str:
+    """모델이 임의로 넣은 script/ins 태그가 있다면 제거하고 깔끔한 상태에서 치환합니다."""
+    cleaned = re.sub(r"<script\b[^>]*>.*?</script>", "", raw_html, flags=re.IGNORECASE | re.DOTALL)
+    cleaned = re.sub(r"<ins\b[^>]*class=[\"']adsbygoogle[\"'][^>]*>.*?</ins>", "", cleaned, flags=re.IGNORECASE | re.DOTALL)
+    return cleaned.strip()
+
+
+def inject_adsense(raw_html: str, settings: dict[str, Any]) -> str:
+    body = strip_raw_scripts_and_ads(raw_html)
+    ad1 = build_display_ad_html(settings, include_loader=True)
+    ad2 = build_display_ad_html(settings, include_loader=False)
+    ad_multi = build_multiplex_ad_html(settings)
+
+    if "<!-- AD_SLOT_DISPLAY_1 -->" in body:
+        body = body.replace("<!-- AD_SLOT_DISPLAY_1 -->", ad1, 1)
+    else:
+        # 첫 번째 표 또는 첫 번째 h2 뒤에 자연스럽게 배치
+        m = re.search(r"</table>\s*</div>|</table>", body, flags=re.IGNORECASE)
+        if m:
+            idx = m.end()
+            body = body[:idx] + "\n" + ad1 + "\n" + body[idx:]
+        else:
+            m2 = re.search(r"</h2\s*>", body, flags=re.IGNORECASE)
+            if m2:
+                idx = m2.end()
+                body = body[:idx] + "\n" + ad1 + "\n" + body[idx:]
+            else:
+                body = ad1 + "\n" + body
+
+    if "<!-- AD_SLOT_DISPLAY_2 -->" in body:
+        body = body.replace("<!-- AD_SLOT_DISPLAY_2 -->", ad2, 1)
+    else:
+        h2_matches = list(re.finditer(r"<h2\b", body, flags=re.IGNORECASE))
+        if len(h2_matches) >= 4:
+            idx = h2_matches[len(h2_matches) // 2].start()
+            body = body[:idx] + "\n" + ad2 + "\n" + body[idx:]
+        else:
+            body = body + "\n" + ad2
+
+    if "<!-- AD_SLOT_MULTIPLEX -->" in body:
+        body = body.replace("<!-- AD_SLOT_MULTIPLEX -->", ad_multi, 1)
+    else:
+        last_div = body.rfind("</div>")
+        if last_div != -1:
+            body = body[:last_div] + "\n" + ad_multi + "\n" + body[last_div:]
+        else:
+            body = body + "\n" + ad_multi
+
+    return body
+
+
+def extract_plain_text(html_content: str) -> str:
+    """광고 블록, 스크립트, 스타일, HTML 태그를 모두 제거한 순수 본문 텍스트를 추출합니다."""
+    text = re.sub(
+        r'<div class="sid-ad-slot[^>]*>.*?</div>',
+        " ",
+        html_content,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    text = re.sub(r"<script\b[^>]*>.*?</script>", " ", text, flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(r"<style\b[^>]*>.*?</style>", " ", text, flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(r"<!--.*?-->", " ", text, flags=re.DOTALL)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = html.unescape(text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
+
+
+def audit_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, Any]) -> dict[str, Any]:
+    plain_text = extract_plain_text(html_with_ads)
+    char_total = len(plain_text)
+    char_no_space = len(re.sub(r"\s+", "", plain_text))
+    min_chars = int(settings.get("generation", {}).get("min_chars_total", 4000))
+
+    h2_count = len(re.findall(r"<h2\b", html_with_ads, flags=re.IGNORECASE))
+    h3_count = len(re.findall(r"<h3\b", html_with_ads, flags=re.IGNORECASE))
+    has_table = bool(re.search(r"<table\b", html_with_ads, flags=re.IGNORECASE))
+    has_faq = bool(re.search(r"FAQ|자주\s*묻는\s*질문|Q\.", plain_text, flags=re.IGNORECASE))
+    has_official_links = bool(re.search(r"<a\s+[^>]*href=[\"']https?://", html_with_ads, flags=re.IGNORECASE))
+
+    ad_cfg = settings.get("adsense", {})
+    display_slot = ad_cfg.get("display_slot", "9426228178")
+    multiplex_slot = ad_cfg.get("multiplex_slot", "3998220215")
+    display_count = html_with_ads.count(f'data-ad-slot="{display_slot}"')
+    multiplex_count = html_with_ads.count(f'data-ad-slot="{multiplex_slot}"')
+
+    title = post.get("title", "")
+    main_kw = post.get("main_keyword", "")
+    meta_desc = post.get("meta_description", "")
+    tags = post.get("tags", [])
+
+    kw_in_title = bool(main_kw and main_kw.replace(" ", "") in title.replace(" ", ""))
+    kw_in_intro = bool(main_kw and main_kw.replace(" ", "") in plain_text[:260].replace(" ", ""))
+    cliches_found = [p for p in AI_CLICHE_PHRASES if p in plain_text]
+    policy_flags = [p for p in ADSENSE_VIOLATION_PHRASES if p in plain_text]
+
+    checks = [
+        {
+            "id": "length",
+            "label": f"본문 분량 ({min_chars:,}자 이상)",
+            "passed": char_total >= min_chars,
+            "detail": f"공백 포함 {char_total:,}자 / 공백 제외 {char_no_space:,}자",
+            "weight": 25,
+        },
+        {
+            "id": "title_seo",
+            "label": "제목 SEO & 핵심 키워드 배치",
+            "passed": kw_in_title and 20 <= len(title) <= 55,
+            "detail": f"제목 길이 {len(title)}자 · 메인 키워드 {'포함' if kw_in_title else '미포함'}",
+            "weight": 15,
+        },
+        {
+            "id": "intro_kw",
+            "label": "도입부 핵심 키워드 노출",
+            "passed": kw_in_intro,
+            "detail": "첫 260자 내 메인 키워드 자연 노출" if kw_in_intro else "도입부 키워드 보강 권장",
+            "weight": 10,
+        },
+        {
+            "id": "structure",
+            "label": "소제목·표·FAQ 가독성 구조",
+            "passed": h2_count >= 5 and has_table and has_faq,
+            "detail": f"H2 {h2_count}개 · H3 {h3_count}개 · 요약표 {'있음' if has_table else '없음'} · FAQ {'있음' if has_faq else '없음'}",
+            "weight": 15,
+        },
+        {
+            "id": "tags_meta",
+            "label": "추천 태그 & 메타 설명",
+            "passed": len(tags) >= 8 and 80 <= len(meta_desc) <= 170,
+            "detail": f"태그 {len(tags)}개 · 메타 설명 {len(meta_desc)}자",
+            "weight": 10,
+        },
+        {
+            "id": "adsense",
+            "label": "구글 애드센스 코드 삽입 및 정책 준수",
+            "passed": display_count >= 2 and multiplex_count == 1 and len(policy_flags) == 0,
+            "detail": f"디스플레이 {display_count}개 · 멀티플렉스 {multiplex_count}개 · 정책 위반 문구 {len(policy_flags)}건",
+            "weight": 15,
+        },
+        {
+            "id": "natural_tone",
+            "label": "사람 같은 문체 & 공식 출처 신뢰도",
+            "passed": len(cliches_found) == 0 and has_official_links,
+            "detail": (
+                f"AI 상투어 {len(cliches_found)}건 · 공식 출처 링크 {'포함' if has_official_links else '미포함'}"
+            ),
+            "weight": 10,
+        },
+    ]
+
+    score = sum(c["weight"] for c in checks if c["passed"])
+    # 부분 점수 반영 (글자수가 3,500자 이상이면 절반 인정)
+    if not checks[0]["passed"] and char_total >= int(min_chars * 0.85):
+        score += 12
+
+    return {
+        "seo_score": min(100, score),
+        "char_count_total": char_total,
+        "char_count_no_space": char_no_space,
+        "reading_minutes": max(1, round(char_no_space / 450)),
+        "h2_count": h2_count,
+        "h3_count": h3_count,
+        "has_table": has_table,
+        "has_faq": has_faq,
+        "has_official_links": has_official_links,
+        "ads_display_count": display_count,
+        "ads_multiplex_count": multiplex_count,
+        "cliches_found": cliches_found,
+        "policy_flags": policy_flags,
+        "meets_length_target": char_total >= min_chars,
+        "checks": checks,
+    }
+
+
+def make_slug(text: str) -> str:
+    slug = re.sub(r"[^a-zA-Z0-9-]+", "-", text.lower()).strip("-")
+    slug = re.sub(r"-{2,}", "-", slug)
+    return slug[:48] or "welfare-post"
+
+
+def cmd_render_topic_prompt(args: argparse.Namespace) -> None:
+    settings = load_settings()
+    template = (PROMPTS_DIR / "topic-discovery-prompt.md").read_text(encoding="utf-8")
+    now = kst_now()
+    history = load_json(HISTORY_PATH, {"topics": []})
+    recent = history.get("topics", [])[:60]
+    if recent:
+        recent_lines = "\n".join(
+            f"- [{t.get('date', '')}] {t.get('policy_name', '')} (키워드: {t.get('main_keyword', '')})"
+            for t in recent
+        )
+    else:
+        recent_lines = "- (아직 작성된 이력이 없습니다)"
+
+    posts_count = args.count or settings.get("generation", {}).get("posts_per_day", 3)
+    rendered = (
+        template.replace("{{TODAY_DATE}}", now.strftime("%Y-%m-%d"))
+        .replace("{{TODAY_YEAR}}", now.strftime("%Y"))
+        .replace("{{POSTS_COUNT}}", str(posts_count))
+        .replace("{{RECENT_TOPICS}}", recent_lines)
+    )
+    sys.stdout.write(rendered)
+
+
+def cmd_render_post_prompt(args: argparse.Namespace) -> None:
+    template = (PROMPTS_DIR / "blog-post-prompt.md").read_text(encoding="utf-8")
+    topic = load_json(Path(args.topic_json), {})
+    now = kst_now()
+
+    key_facts = "\n".join(f"- {item}" for item in topic.get("key_facts", []))
+    sources = "\n".join(
+        f"- {src.get('name', '')}: {src.get('url', '')}"
+        for src in topic.get("official_sources", [])
+    )
+
+    rendered = (
+        template.replace("{{TODAY_DATE}}", now.strftime("%Y-%m-%d"))
+        .replace("{{TODAY_YEAR}}", now.strftime("%Y"))
+        .replace("{{TODAY_MONTH}}", str(now.month))
+        .replace("{{POLICY_NAME}}", topic.get("policy_name", ""))
+        .replace("{{CATEGORY}}", topic.get("category", "민생·생활지원"))
+        .replace("{{MAIN_KEYWORD}}", topic.get("main_keyword", ""))
+        .replace("{{SUB_KEYWORDS}}", ", ".join(topic.get("sub_keywords", [])))
+        .replace("{{TARGET_AUDIENCE}}", topic.get("target_audience", ""))
+        .replace("{{KEY_FACTS}}", key_facts)
+        .replace("{{OFFICIAL_SOURCES}}", sources)
+    )
+
+    if args.retry_expand:
+        rendered += (
+            "\n\n## [재작성 보강 지시]\n"
+            "직전 초안의 순수 본문 분량이 4,000자 미만이었습니다. "
+            "소득 기준별 실제 월급 계산 예시, 가구 유형별 시뮬레이션, "
+            "자주 발생하는 신청 탈락 사례, 단계별 모바일 신청 방법, FAQ 5개 답변을 "
+            "더욱 구체적이고 친절하게 보강하여 순수 본문 텍스트가 반드시 4,500자 이상 되도록 작성하세요.\n"
+        )
+
+    sys.stdout.write(rendered)
+
+
+def unwrap_json_payload(raw_text: str) -> Any:
+    """agy --output-format json 또는 마크다운 코드블록이 섞인 출력에서 실제 JSON을 추출합니다."""
+    text = raw_text.strip()
+    if not text:
+        raise ValueError("빈 출력입니다.")
+
+    def try_parse(s: str) -> Any:
+        s = s.strip()
+        if s.startswith("```"):
+            s = re.sub(r"^```(?:json)?\s*", "", s)
+            s = re.sub(r"\s*```$", "", s)
+        return json.loads(s)
+
+    try:
+        parsed = try_parse(text)
+    except json.JSONDecodeError:
+        # 본문 중 가장 바깥쪽 JSON 객체 추출
+        start = text.find("{")
+        end = text.rfind("}")
+        if start == -1 or end == -1 or end <= start:
+            raise
+        parsed = json.loads(text[start : end + 1])
+
+    # agy CLI JSON envelope 처리 (result / response / text / output 등)
+    if isinstance(parsed, dict):
+        for key in ("result", "response", "text", "output", "content", "structured_output"):
+            if key in parsed and key not in ("title", "topics", "html_body"):
+                val = parsed[key]
+                if isinstance(val, dict):
+                    return val
+                if isinstance(val, str) and val.strip():
+                    try:
+                        return unwrap_json_payload(val)
+                    except Exception:
+                        pass
+    return parsed
+
+
+def cmd_extract_json(args: argparse.Namespace) -> None:
+    raw = Path(args.input).read_text(encoding="utf-8") if args.input else sys.stdin.read()
+    data = unwrap_json_payload(raw)
+    out = json.dumps(data, ensure_ascii=False, indent=2)
+    if args.output:
+        Path(args.output).write_text(out + "\n", encoding="utf-8")
+    else:
+        sys.stdout.write(out + "\n")
+
+
+def cmd_process_post(args: argparse.Namespace) -> None:
+    settings = load_settings()
+    raw_post = unwrap_json_payload(Path(args.post_json).read_text(encoding="utf-8"))
+    topic = load_json(Path(args.topic_json), {}) if args.topic_json else {}
+
+    now = kst_now()
+    date_str = args.date or now.strftime("%Y-%m-%d")
+    slug_src = topic.get("slug") or raw_post.get("main_keyword") or raw_post.get("title", "post")
+    slug = make_slug(slug_src)
+    post_id = args.post_id or f"{date_str}-{slug}"
+
+    # 중복 ID 방지
+    if not args.overwrite and (POSTS_DIR / f"{post_id}.json").exists():
+        suffix = now.strftime("%H%M%S")
+        post_id = f"{post_id}-{suffix}"
+
+    html_with_ads = inject_adsense(raw_post["html_body"], settings)
+    audit = audit_post(raw_post, html_with_ads, settings)
+
+    html_b64 = base64.b64encode(html_with_ads.encode("utf-8")).decode("ascii")
+
+    # 티스토리 태그 정규화 (# 제거, 중복 제거, 최대 10개)
+    cleaned_tags: list[str] = []
+    seen = set()
+    for t in raw_post.get("tags", []):
+        norm = str(t).strip().lstrip("#").strip()
+        if norm and norm not in seen:
+            seen.add(norm)
+            cleaned_tags.append(norm)
+    cleaned_tags = cleaned_tags[:10]
+
+    post_record = {
+        "id": post_id,
+        "created_at": now.isoformat(timespec="seconds"),
+        "date": date_str,
+        "policy_name": topic.get("policy_name") or raw_post.get("main_keyword") or raw_post.get("title"),
+        "category": raw_post.get("category") or topic.get("category") or "민생·생활지원",
+        "title": raw_post["title"].strip(),
+        "alt_titles": [t.strip() for t in raw_post.get("alt_titles", []) if str(t).strip()],
+        "meta_description": raw_post.get("meta_description", "").strip(),
+        "main_keyword": raw_post.get("main_keyword", "").strip(),
+        "sub_keywords": raw_post.get("sub_keywords", []),
+        "tags": cleaned_tags,
+        "tags_csv": ", ".join(cleaned_tags),
+        "summary_bullets": raw_post.get("summary_bullets", []),
+        "official_sources": raw_post.get("official_sources") or topic.get("official_sources", []),
+        "why_trending": topic.get("why_trending", ""),
+        "target_audience": topic.get("target_audience", ""),
+        "model": args.model or settings.get("generation", {}).get("agy_model") or "agy 기본 모델",
+        "audit": audit,
+        "html_b64": html_b64,
+    }
+
+    if args.check_only:
+        print(json.dumps({"post_id": post_id, "audit": audit}, ensure_ascii=False, indent=2))
+        if not audit["meets_length_target"]:
+            sys.exit(2)
+        return
+
+    save_json(POSTS_DIR / f"{post_id}.json", post_record)
+
+    # 1) posts-index.json 갱신
+    index_data = load_json(INDEX_PATH, {"updated_at": "", "total_posts": 0, "posts": []})
+    index_entry = {
+        "id": post_id,
+        "created_at": post_record["created_at"],
+        "date": post_record["date"],
+        "policy_name": post_record["policy_name"],
+        "category": post_record["category"],
+        "title": post_record["title"],
+        "main_keyword": post_record["main_keyword"],
+        "tags": post_record["tags"],
+        "summary_bullets": post_record["summary_bullets"][:3],
+        "char_count_total": audit["char_count_total"],
+        "char_count_no_space": audit["char_count_no_space"],
+        "reading_minutes": audit["reading_minutes"],
+        "seo_score": audit["seo_score"],
+        "meets_length_target": audit["meets_length_target"],
+        "ads_display_count": audit["ads_display_count"],
+        "ads_multiplex_count": audit["ads_multiplex_count"],
+        "data_file": f"data/posts/{post_id}.json",
+    }
+    posts_list = [p for p in index_data.get("posts", []) if p.get("id") != post_id]
+    posts_list.insert(0, index_entry)
+    posts_list.sort(key=lambda x: (x.get("date", ""), x.get("created_at", "")), reverse=True)
+    index_data = {
+        "updated_at": now.isoformat(timespec="seconds"),
+        "total_posts": len(posts_list),
+        "posts": posts_list,
+    }
+    save_json(INDEX_PATH, index_data)
+
+    # 2) topics-history.json 갱신 (중복 주제 방지용)
+    history = load_json(HISTORY_PATH, {"updated_at": "", "topics": []})
+    hist_list = [h for h in history.get("topics", []) if h.get("post_id") != post_id]
+    hist_list.insert(
+        0,
+        {
+            "post_id": post_id,
+            "date": date_str,
+            "policy_name": post_record["policy_name"],
+            "main_keyword": post_record["main_keyword"],
+            "category": post_record["category"],
+        },
+    )
+    save_json(
+        HISTORY_PATH,
+        {
+            "updated_at": now.isoformat(timespec="seconds"),
+            "topics": hist_list[:300],
+        },
+    )
+
+    print(
+        json.dumps(
+            {
+                "post_id": post_id,
+                "char_count_total": audit["char_count_total"],
+                "seo_score": audit["seo_score"],
+                "meets_length_target": audit["meets_length_target"],
+            },
+            ensure_ascii=False,
+        )
+    )
+
+
+def cmd_record_run(args: argparse.Namespace) -> None:
+    now = kst_now()
+    runs_data = load_json(RUNS_PATH, {"updated_at": "", "runs": []})
+    post_ids = [p.strip() for p in (args.post_ids or "").split(",") if p.strip()]
+
+    # 생성된 글 통계 집계
+    chars_list = []
+    scores_list = []
+    for pid in post_ids:
+        p = load_json(POSTS_DIR / f"{pid}.json", None)
+        if p and "audit" in p:
+            chars_list.append(p["audit"].get("char_count_total", 0))
+            scores_list.append(p["audit"].get("seo_score", 0))
+
+    run_entry = {
+        "run_id": args.run_id or now.strftime("run-%Y%m%d-%H%M%S"),
+        "started_at": args.started_at or now.isoformat(timespec="seconds"),
+        "finished_at": now.isoformat(timespec="seconds"),
+        "duration_sec": int(args.duration_sec or 0),
+        "trigger": args.trigger or "cron",
+        "status": args.status,
+        "requested_count": int(args.requested_count or 0),
+        "generated_count": len(post_ids),
+        "post_ids": post_ids,
+        "avg_chars": round(sum(chars_list) / len(chars_list)) if chars_list else 0,
+        "avg_seo_score": round(sum(scores_list) / len(scores_list)) if scores_list else 0,
+        "model": args.model or "agy 기본 모델",
+        "host": args.host or os.uname().nodename,
+        "message": args.message or "",
+    }
+
+    runs = runs_data.get("runs", [])
+    runs.insert(0, run_entry)
+    save_json(
+        RUNS_PATH,
+        {
+            "updated_at": now.isoformat(timespec="seconds"),
+            "runs": runs[:120],
+        },
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="티스토리 복지 정책 자동화 후처리 도구")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_tp = sub.add_parser("render-topic-prompt")
+    p_tp.add_argument("--count", type=int, default=None)
+    p_tp.set_defaults(func=cmd_render_topic_prompt)
+
+    p_pp = sub.add_parser("render-post-prompt")
+    p_pp.add_argument("--topic-json", required=True)
+    p_pp.add_argument("--retry-expand", action="store_true")
+    p_pp.set_defaults(func=cmd_render_post_prompt)
+
+    p_ej = sub.add_parser("extract-json")
+    p_ej.add_argument("--input", default="")
+    p_ej.add_argument("--output", default="")
+    p_ej.set_defaults(func=cmd_extract_json)
+
+    p_proc = sub.add_parser("process-post")
+    p_proc.add_argument("--post-json", required=True)
+    p_proc.add_argument("--topic-json", default="")
+    p_proc.add_argument("--date", default="")
+    p_proc.add_argument("--post-id", default="")
+    p_proc.add_argument("--model", default="")
+    p_proc.add_argument("--overwrite", action="store_true")
+    p_proc.add_argument("--check-only", action="store_true")
+    p_proc.set_defaults(func=cmd_process_post)
+
+    p_run = sub.add_parser("record-run")
+    p_run.add_argument("--run-id", default="")
+    p_run.add_argument("--started-at", default="")
+    p_run.add_argument("--duration-sec", type=int, default=0)
+    p_run.add_argument("--trigger", default="cron")
+    p_run.add_argument("--status", choices=["success", "partial", "failed"], required=True)
+    p_run.add_argument("--requested-count", type=int, default=3)
+    p_run.add_argument("--post-ids", default="")
+    p_run.add_argument("--model", default="")
+    p_run.add_argument("--host", default="")
+    p_run.add_argument("--message", default="")
+    p_run.set_defaults(func=cmd_record_run)
+
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

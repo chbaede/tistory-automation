@@ -1,0 +1,87 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TistoryWelfarePost",
+  "type": "object",
+  "required": [
+    "title",
+    "alt_titles",
+    "meta_description",
+    "category",
+    "main_keyword",
+    "sub_keywords",
+    "tags",
+    "summary_bullets",
+    "official_sources",
+    "html_body"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "티스토리 대표 SEO 제목 (30~48자 권장, 핵심 키워드 앞배치)"
+    },
+    "alt_titles": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 2,
+      "maxItems": 3,
+      "description": "대안 추천 제목 2~3개 (클릭 유도형, 실용 요약형 등)"
+    },
+    "meta_description": {
+      "type": "string",
+      "description": "검색 결과 요약문 (110~155자, 핵심 키워드 포함)"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "청년·일자리",
+        "민생·생활지원",
+        "신혼·육아·출산",
+        "주거·금융지원",
+        "중장년·시니어",
+        "건강·의료·돌봄"
+      ]
+    },
+    "main_keyword": {
+      "type": "string"
+    },
+    "sub_keywords": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 4,
+      "maxItems": 8
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 8,
+      "maxItems": 10,
+      "description": "티스토리 태그 8~10개 (# 기호 제외)"
+    },
+    "summary_bullets": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 3,
+      "maxItems": 5,
+      "description": "대시보드 카드에 보여줄 핵심 요약 3~5줄"
+    },
+    "official_sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "url"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "url": { "type": "string" }
+        }
+      },
+      "minItems": 1,
+      "maxItems": 5
+    },
+    "html_body": {
+      "type": "string",
+      "description": "티스토리 HTML 모드에 바로 붙여넣을 수 있는 완전한 본문 HTML. 광고 위치에 반드시 <!-- AD_SLOT_DISPLAY_1 -->, <!-- AD_SLOT_DISPLAY_2 -->, <!-- AD_SLOT_MULTIPLEX --> 주석을 정확히 1회씩 포함해야 함."
+    }
+  }
+}
