@@ -1,9 +1,15 @@
 // 스마트인포 데스크 — 티스토리 복지 정책 자동화 대시보드 (정적 GitHub Pages)
 
 const STORAGE_KEY = "sid_published_posts_v1";
+const VAULT_LOCAL_KEY = "sid_vault_pw_v1";
+const VAULT_SESSION_KEY = "sid_vault_pw_session_v1";
+const VAULT_ALG = "PBKDF2-SHA256+AES-256-CBC+HMAC-SHA256";
+const VAULT_DOMAIN_SEP = new TextEncoder().encode("sid-vault-v1");
 
 const state = {
   settings: null,
+  vaultEnabled: false,
+  vaultPassword: null,
   postsIndex: [],
   runs: [],
   runsUpdatedAt: "",
@@ -20,6 +26,13 @@ const state = {
 };
 
 function loadPublishedMap() {
+  const vaultEl = document.getElementById("vault-status-item");
+  if (vaultEl) {
+    vaultEl.innerHTML = state.vaultEnabled
+      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
+      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
+  }
+
   try {
     return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
   } catch {
@@ -28,6 +41,13 @@ function loadPublishedMap() {
 }
 
 function savePublishedMap() {
+  const vaultEl = document.getElementById("vault-status-item");
+  if (vaultEl) {
+    vaultEl.innerHTML = state.vaultEnabled
+      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
+      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
+  }
+
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.publishedMap));
   } catch {
@@ -125,6 +145,13 @@ function showToast(message) {
 }
 
 async function copyText(text, successMsg) {
+  const vaultEl = document.getElementById("vault-status-item");
+  if (vaultEl) {
+    vaultEl.innerHTML = state.vaultEnabled
+      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
+      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
+  }
+
   try {
     await navigator.clipboard.writeText(text);
     showToast(successMsg);
@@ -141,11 +168,87 @@ async function copyText(text, successMsg) {
   }
 }
 
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function concatBytes(...arrays) {
+  const total = arrays.reduce((sum, a) => sum + a.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const a of arrays) {
+    out.set(a, offset);
+    offset += a.length;
+  }
+  return out;
+}
+
+function isEncryptedEnvelope(obj) {
+  return (
+    obj &&
+    typeof obj === "object" &&
+    obj.v === 1 &&
+    obj.alg === VAULT_ALG &&
+    typeof obj.ct === "string" &&
+    typeof obj.mac === "string"
+  );
+}
+
+async function decryptEnvelope(envelope, password) {
+  if (!isEncryptedEnvelope(envelope)) return envelope;
+  const salt = b64ToBytes(envelope.salt);
+  const iv = b64ToBytes(envelope.iv);
+  const expectedMac = b64ToBytes(envelope.mac);
+  const ciphertext = b64ToBytes(envelope.ct);
+  const iterations = Number(envelope.iter || 200000);
+
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    keyMaterial,
+    512
+  );
+  const derived = new Uint8Array(bits);
+  const encKeyRaw = derived.slice(0, 32);
+  const macKeyRaw = derived.slice(32, 64);
+
+  const macKey = await crypto.subtle.importKey(
+    "raw",
+    macKeyRaw,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["verify"]
+  );
+  const macInput = concatBytes(VAULT_DOMAIN_SEP, salt, iv, ciphertext);
+  const valid = await crypto.subtle.verify("HMAC", macKey, expectedMac, macInput);
+  if (!valid) {
+    throw new Error("비밀번호가 올바르지 않습니다.");
+  }
+
+  const aesKey = await crypto.subtle.importKey("raw", encKeyRaw, "AES-CBC", false, ["decrypt"]);
+  const plainBuf = await crypto.subtle.decrypt({ name: "AES-CBC", iv }, aesKey, ciphertext);
+  return JSON.parse(new TextDecoder("utf-8").decode(plainBuf));
+}
+
 async function fetchJson(path) {
   const sep = path.includes("?") ? "&" : "?";
   const res = await fetch(`${path}${sep}t=${Date.now()}`, { cache: "no-store" });
   if (!res.ok) throw new Error(`${path} 불러오기 실패 (${res.status})`);
-  return res.json();
+  const data = await res.json();
+  if (isEncryptedEnvelope(data)) {
+    if (!state.vaultPassword) throw new Error("잠금 해제가 필요합니다.");
+    return decryptEnvelope(data, state.vaultPassword);
+  }
+  return data;
 }
 
 async function fetchTextFile(path) {
@@ -163,6 +266,13 @@ async function fetchTextFile(path) {
 async function loadAllData() {
   state.textFileCache.clear();
   state.postCache.clear();
+
+  const vaultEl = document.getElementById("vault-status-item");
+  if (vaultEl) {
+    vaultEl.innerHTML = state.vaultEnabled
+      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
+      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
+  }
 
   try {
     const [settings, indexData, runsData, historyData] = await Promise.all([
@@ -333,7 +443,14 @@ async function selectPost(postId, openMobileDetail = true) {
   const contentEl = document.getElementById("post-detail-content");
   if (!state.postCache.has(postId)) {
     contentEl.innerHTML = `<div class="detail-empty"><p>글 본문을 불러오는 중입니다...</p></div>`;
-    try {
+    const vaultEl = document.getElementById("vault-status-item");
+  if (vaultEl) {
+    vaultEl.innerHTML = state.vaultEnabled
+      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
+      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
+  }
+
+  try {
       const idxEntry = state.postsIndex.find((p) => p.id === postId);
       const dataFile = idxEntry?.data_file || `data/posts/${postId}.json`;
       const fullPost = await fetchJson(dataFile);
@@ -628,6 +745,13 @@ async function loadPromptTab() {
   document.getElementById("prompt-file-path").textContent = filePath;
   const view = document.getElementById("prompt-code-view");
   view.textContent = "파일을 불러오는 중...";
+  const vaultEl = document.getElementById("vault-status-item");
+  if (vaultEl) {
+    vaultEl.innerHTML = state.vaultEnabled
+      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
+      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
+  }
+
   try {
     view.textContent = await fetchTextFile(filePath);
   } catch (err) {
@@ -641,6 +765,13 @@ async function loadScriptTab() {
   document.getElementById("script-file-path").textContent = filePath;
   const view = document.getElementById("script-code-view");
   view.textContent = "파일을 불러오는 중...";
+  const vaultEl = document.getElementById("vault-status-item");
+  if (vaultEl) {
+    vaultEl.innerHTML = state.vaultEnabled
+      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
+      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
+  }
+
   try {
     view.textContent = await fetchTextFile(filePath);
   } catch (err) {
@@ -691,6 +822,13 @@ async function renderSettingsView() {
     `
       )
       .join("");
+  }
+
+  const vaultEl = document.getElementById("vault-status-item");
+  if (vaultEl) {
+    vaultEl.innerHTML = state.vaultEnabled
+      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
+      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
   }
 
   try {
@@ -789,7 +927,14 @@ function bindEvents() {
   });
 
   document.getElementById("btn-copy-config")?.addEventListener("click", async () => {
-    try {
+    const vaultEl = document.getElementById("vault-status-item");
+  if (vaultEl) {
+    vaultEl.innerHTML = state.vaultEnabled
+      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
+      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
+  }
+
+  try {
       const raw = await fetchTextFile("config/settings.json");
       copyText(raw, "설정 JSON을 복사했습니다.");
     } catch {
@@ -804,7 +949,14 @@ function bindEvents() {
   document.getElementById("btn-import-state")?.addEventListener("click", () => {
     const raw = window.prompt("다른 기기에서 복사한 발행 상태 백업 문자열(JSON)을 붙여넣어 주세요.");
     if (!raw) return;
-    try {
+    const vaultEl = document.getElementById("vault-status-item");
+  if (vaultEl) {
+    vaultEl.innerHTML = state.vaultEnabled
+      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
+      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
+  }
+
+  try {
       const parsed = JSON.parse(raw);
       if (typeof parsed !== "object" || Array.isArray(parsed) || parsed === null) {
         throw new Error("형식 오류");
@@ -823,5 +975,100 @@ function bindEvents() {
   });
 }
 
+function lockDashboard() {
+  state.vaultPassword = null;
+  localStorage.removeItem(VAULT_LOCAL_KEY);
+  sessionStorage.removeItem(VAULT_SESSION_KEY);
+  document.getElementById("lock-password").value = "";
+  document.getElementById("lock-error").hidden = true;
+  document.getElementById("lock-screen").hidden = false;
+  showToast("대시보드를 잠갔습니다.");
+}
+
+async function initVaultAndBoot() {
+  const lockScreen = document.getElementById("lock-screen");
+  const lockForm = document.getElementById("lock-form");
+  const lockInput = document.getElementById("lock-password");
+  const lockRemember = document.getElementById("lock-remember");
+  const lockError = document.getElementById("lock-error");
+  const lockSubmit = document.getElementById("lock-submit");
+
+  document.getElementById("btn-lock-desktop")?.addEventListener("click", lockDashboard);
+  document.getElementById("btn-lock-mobile")?.addEventListener("click", lockDashboard);
+
+  // data/vault.json 존재 여부로 암호 잠금 모드 판별
+  let vaultEnvelope = null;
+  try {
+    const res = await fetch(`data/vault.json?t=${Date.now()}`, { cache: "no-store" });
+    if (res.ok) {
+      const parsed = await res.json();
+      if (isEncryptedEnvelope(parsed)) {
+        vaultEnvelope = parsed;
+      }
+    }
+  } catch {
+    vaultEnvelope = null;
+  }
+
+  if (!vaultEnvelope) {
+    state.vaultEnabled = false;
+    lockScreen.hidden = true;
+    await loadAllData();
+    return;
+  }
+
+  state.vaultEnabled = true;
+  document.getElementById("btn-lock-desktop").hidden = false;
+  document.getElementById("btn-lock-mobile").hidden = false;
+
+  // 저장된 비밀번호가 있으면 자동 잠금 해제 시도
+  const savedPw = sessionStorage.getItem(VAULT_SESSION_KEY) || localStorage.getItem(VAULT_LOCAL_KEY);
+  if (savedPw) {
+    try {
+      const check = await decryptEnvelope(vaultEnvelope, savedPw);
+      if (check?.ok === true) {
+        state.vaultPassword = savedPw;
+        lockScreen.hidden = true;
+        await loadAllData();
+        return;
+      }
+    } catch {
+      localStorage.removeItem(VAULT_LOCAL_KEY);
+      sessionStorage.removeItem(VAULT_SESSION_KEY);
+    }
+  }
+
+  lockScreen.hidden = false;
+  lockInput.focus();
+
+  lockForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pw = lockInput.value;
+    lockError.hidden = true;
+    lockSubmit.disabled = true;
+    lockSubmit.textContent = "확인 중...";
+    try {
+      const check = await decryptEnvelope(vaultEnvelope, pw);
+      if (check?.ok !== true) throw new Error("비밀번호가 올바르지 않습니다.");
+      state.vaultPassword = pw;
+      if (lockRemember.checked) {
+        localStorage.setItem(VAULT_LOCAL_KEY, pw);
+      } else {
+        sessionStorage.setItem(VAULT_SESSION_KEY, pw);
+      }
+      lockScreen.hidden = true;
+      await loadAllData();
+      showToast("잠금이 해제되었습니다.");
+    } catch {
+      lockError.textContent = "비밀번호가 올바르지 않습니다. 다시 입력해 주세요.";
+      lockError.hidden = false;
+      lockInput.select();
+    } finally {
+      lockSubmit.disabled = false;
+      lockSubmit.textContent = "잠금 해제";
+    }
+  });
+}
+
 bindEvents();
-loadAllData();
+initVaultAndBoot();

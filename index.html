@@ -16,6 +16,30 @@
   <link rel="stylesheet" href="assets/css/style.css" />
 </head>
 <body>
+  <!-- 암호 잠금 화면 (data/vault.json 존재 시 자동 표시) -->
+  <div class="lock-overlay" id="lock-screen" hidden>
+    <div class="lock-card">
+      <div class="lock-brand">
+        <div class="brand-mark" aria-hidden="true">스</div>
+        <div>
+          <h2>스마트인포 데스크</h2>
+          <p>대시보드 잠금 해제</p>
+        </div>
+      </div>
+      <p class="lock-desc">암호화된 복지 정책 발행 대시보드입니다. 설정한 비밀번호를 입력하면 브라우저에서 안전하게 복호화됩니다.</p>
+      <form id="lock-form" class="lock-form">
+        <label class="lock-label" for="lock-password">비밀번호</label>
+        <input type="password" id="lock-password" class="lock-input" placeholder="비밀번호 입력" autocomplete="current-password" required />
+        <label class="lock-remember">
+          <input type="checkbox" id="lock-remember" checked />
+          <span>이 기기에서 로그인 유지</span>
+        </label>
+        <p class="lock-error" id="lock-error" hidden></p>
+        <button type="submit" class="btn-primary lock-submit" id="lock-submit">잠금 해제</button>
+      </form>
+    </div>
+  </div>
+
   <div class="app-shell">
     <!-- 데스크톱 좌측 내비게이션 -->
     <aside class="sidebar" aria-label="주 메뉴">
@@ -74,6 +98,7 @@
           <a id="link-github-repo" href="https://github.com/chbaede/tistory-automation" target="_blank" rel="noopener noreferrer">GitHub 저장소</a>
         </div>
         <div class="robots-pill">검색엔진 차단 적용됨</div>
+        <button type="button" class="btn-ghost" id="btn-lock-desktop" hidden>대시보드 잠금 (로그아웃)</button>
       </div>
     </aside>
 
@@ -86,6 +111,7 @@
       <div class="mobile-header-actions">
         <a class="btn-chip" href="https://smartinfo-desk.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">티스토리 쓰기</a>
         <button class="btn-chip" id="btn-refresh-mobile" type="button">새로고침</button>
+        <button class="btn-chip" id="btn-lock-mobile" type="button" hidden>잠금</button>
       </div>
     </header>
 
@@ -271,6 +297,8 @@ chmod +x ~/tistory-automation-runner/*.sh</pre>
           <button type="button" class="subtab active" data-file="scripts/run-daily.sh">run-daily.sh (메인 실행기)</button>
           <button type="button" class="subtab" data-file="scripts/install-cron.sh">install-cron.sh (Cron 등록)</button>
           <button type="button" class="subtab" data-file="scripts/post_processor.py">post_processor.py (애드센스·SEO 검증)</button>
+          <button type="button" class="subtab" data-file="scripts/vault.py">vault.py (AES-256 암호화 금고)</button>
+          <button type="button" class="subtab" data-file="scripts/set-password.sh">set-password.sh (암호 설정)</button>
         </div>
 
         <div class="panel code-panel">
@@ -310,6 +338,7 @@ chmod +x ~/tistory-automation-runner/*.sh</pre>
               <li class="ok"><strong>HTML 메타 태그:</strong> noindex, nofollow, noarchive 적용</li>
               <li class="ok"><strong>본문 Base64 분리:</strong> 원문 HTML 파일 미노출로 티스토리 중복 문서 방지</li>
               <li class="ok"><strong>커스텀 도메인:</strong> CNAME 파일에 <code>tauto.yocto.co.kr</code> 설정 완료</li>
+              <li id="vault-status-item" class="ok"><strong>암호 잠금 상태:</strong> 확인 중...</li>
             </ul>
             <p class="helper-note">GitHub 저장소 Settings → Pages에서 Source를 <strong>Deploy from a branch (main / root)</strong>로 맞추고, Custom domain에 <code>tauto.yocto.co.kr</code> 입력 후 Enforce HTTPS를 켜 두세요.</p>
           </article>

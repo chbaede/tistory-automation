@@ -15,6 +15,12 @@ set -euo pipefail
 export TZ="${TZ:-Europe/Berlin}"
 export PATH="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:$PATH"
 
+# 서버 비공개 환경변수 파일 로드 (DASHBOARD_PASSWORD 등)
+if [[ -f "$HOME/.tistory-automation.env" ]]; then
+  # shellcheck disable=SC1091
+  source "$HOME/.tistory-automation.env"
+fi
+
 REPO_URL="${REPO_URL:-https://github.com/chbaede/tistory-automation.git}"
 BRANCH="${BRANCH:-main}"
 TRIGGER_SOURCE="${TRIGGER_SOURCE:-cron}"
@@ -57,6 +63,15 @@ log "임시 작업 디렉터리: $WORKDIR (완료 후 자동 삭제: $CLEANUP_WO
 
 git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$WORKDIR/repo"
 cd "$WORKDIR/repo"
+
+# 암호화된 저장소인 경우 임시 작업 폴더 내에서만 복호화
+if [[ -f "data/vault.json" ]]; then
+  if [[ -z "${DASHBOARD_PASSWORD:-}" ]]; then
+    log "오류: data/vault.json이 존재하지만 DASHBOARD_PASSWORD 환경변수가 설정되지 않았습니다."
+    exit 1
+  fi
+  python3 scripts/vault.py decrypt-all
+fi
 
 # 설정값 로드 (config/settings.json)
 read -r CFG_COUNT CFG_MODEL CFG_EFFORT CFG_TOPIC_TO CFG_POST_TO CFG_RETRIES < <(
@@ -113,6 +128,11 @@ finalize_and_push() {
     --post-ids "$post_ids_csv" \
     --model "$MODEL_LABEL" \
     --message "$message"
+
+  # 비밀번호가 설정되어 있으면 푸시 직전 모든 data/ 파일을 암호화
+  if [[ -n "${DASHBOARD_PASSWORD:-}" ]]; then
+    python3 scripts/vault.py encrypt-all
+  fi
 
   git add data/
   if git diff --cached --quiet; then
