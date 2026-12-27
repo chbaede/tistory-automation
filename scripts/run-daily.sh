@@ -162,7 +162,7 @@ TOPIC_CLEAN_FILE="$WORKDIR/topics.json"
 
 python3 scripts/post_processor.py render-topic-prompt --count "$POSTS_PER_DAY" > "$TOPIC_PROMPT_FILE"
 
-if ! agy -p \
+if ! agy \
   --mode auto \
   --dangerously-skip-permissions \
   --disable-slash-commands \
@@ -171,7 +171,7 @@ if ! agy -p \
   --print-timeout "$TOPIC_TIMEOUT" \
   "${MODEL_ARGS[@]}" \
   "${EFFORT_ARGS[@]}" \
-  "$(cat "$TOPIC_PROMPT_FILE")" > "$TOPIC_RAW_FILE" 2> "$WORKDIR/topic_stderr.log"; then
+  -p "$(cat "$TOPIC_PROMPT_FILE")" > "$TOPIC_RAW_FILE" 2> "$WORKDIR/topic_stderr.log"; then
   ERR_MSG="주제 발굴 실패: $(tail -n 5 "$WORKDIR/topic_stderr.log" | tr '\n' ' ')"
   log "$ERR_MSG"
   finalize_and_push "failed" "" "$ERR_MSG"
@@ -231,7 +231,7 @@ for topic_file in "$WORKDIR"/topics/topic_*.json; do
       --topic-json "$topic_file" \
       "${RETRY_FLAG[@]}" > "$POST_PROMPT_FILE"
 
-    if ! agy -p \
+    if ! agy \
       --mode auto \
       --dangerously-skip-permissions \
       --disable-slash-commands \
@@ -240,7 +240,7 @@ for topic_file in "$WORKDIR"/topics/topic_*.json; do
       --print-timeout "$POST_TIMEOUT" \
       "${MODEL_ARGS[@]}" \
       "${EFFORT_ARGS[@]}" \
-      "$(cat "$POST_PROMPT_FILE")" > "$POST_RAW_FILE" 2> "$WORKDIR/post_stderr.log"; then
+      -p "$(cat "$POST_PROMPT_FILE")" > "$POST_RAW_FILE" 2> "$WORKDIR/post_stderr.log"; then
       log "  ↳ agy 호출 실패 (시도 ${ATTEMPT}): $(tail -n 3 "$WORKDIR/post_stderr.log" | tr '\n' ' ')"
       continue
     fi
