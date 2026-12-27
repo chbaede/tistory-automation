@@ -1,6 +1,7 @@
 // 스마트인포 데스크 — 티스토리 복지 정책 자동화 대시보드 (정적 GitHub Pages)
 
 const STORAGE_KEY = "sid_published_posts_v1";
+const SKIPPED_STORAGE_KEY = "sid_skipped_posts_v1";
 const INSIGHT_STORAGE_KEY = "sid_en_insights_v1";
 const VAULT_LOCAL_KEY = "sid_vault_pw_v1";
 const VAULT_SESSION_KEY = "sid_vault_pw_session_v1";
@@ -25,9 +26,42 @@ const state = {
   filterCategory: "all",
   filterStatus: "all",
   publishedMap: loadPublishedMap(),
+  skippedMap: loadSkippedMap(),
   insightMap: loadInsightMap(),
   textFileCache: new Map(),
 };
+
+function loadSkippedMap() {
+  try {
+    return JSON.parse(localStorage.getItem(SKIPPED_STORAGE_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function saveSkippedMap() {
+  try {
+    localStorage.setItem(SKIPPED_STORAGE_KEY, JSON.stringify(state.skippedMap));
+  } catch {
+    // 무시
+  }
+}
+
+function isSkipped(postId) {
+  return Boolean(state.skippedMap[postId]);
+}
+
+function getPostStatus(postId) {
+  if (isPublished(postId)) return "published";
+  if (isSkipped(postId)) return "skipped";
+  return "pending";
+}
+
+function getStatusBadgeHtml(status) {
+  if (status === "published") return `<span class="status-tag published">발행 완료</span>`;
+  if (status === "skipped") return `<span class="status-tag skipped">발행 제외</span>`;
+  return `<span class="status-tag pending">발행 대기</span>`;
+}
 
 function loadInsightMap() {
   try {
@@ -76,9 +110,29 @@ function togglePublished(postId) {
     showToast("발행 대기 상태로 변경했습니다.");
   } else {
     state.publishedMap[postId] = new Date().toISOString();
+    delete state.skippedMap[postId];
+    saveSkippedMap();
     showToast("발행 완료로 표시했습니다.");
   }
   savePublishedMap();
+  renderStats();
+  renderPostList();
+  if (state.selectedPostId === postId && state.postCache.has(postId)) {
+    renderPostDetail(state.postCache.get(postId));
+  }
+}
+
+function toggleSkipped(postId) {
+  if (state.skippedMap[postId]) {
+    delete state.skippedMap[postId];
+    showToast("발행 제외를 해제해 대기 상태로 돌렸습니다.");
+  } else {
+    state.skippedMap[postId] = new Date().toISOString();
+    delete state.publishedMap[postId];
+    savePublishedMap();
+    showToast("발행 제외로 표시했습니다.");
+  }
+  saveSkippedMap();
   renderStats();
   renderPostList();
   if (state.selectedPostId === postId && state.postCache.has(postId)) {
@@ -369,11 +423,12 @@ function renderStats() {
   const koCount = state.postsIndex.filter((p) => getPostBlog(p) === "ko").length;
   const enCount = state.postsIndex.filter((p) => getPostBlog(p) === "en").length;
   const publishedCount = state.postsIndex.filter((p) => isPublished(p.id)).length;
-  const pendingCount = total - publishedCount;
+  const skippedCount = state.postsIndex.filter((p) => !isPublished(p.id) && isSkipped(p.id)).length;
+  const pendingCount = total - publishedCount - skippedCount;
 
   document.getElementById("stat-total").textContent = `${total}편`;
   document.getElementById("stat-pending").textContent = `${pendingCount}편`;
-  document.getElementById("stat-published").textContent = `${publishedCount}편`;
+  document.getElementById("stat-published").textContent = skippedCount > 0 ? `${publishedCount}편 (제외 ${skippedCount})` : `${publishedCount}편`;
 
   const elAll = document.getElementById("cnt-blog-all");
   const elKo = document.getElementById("cnt-blog-ko");
@@ -465,9 +520,8 @@ function getFilteredPosts() {
     const b = getPostBlog(p);
     if (state.filterBlog !== "all" && b !== state.filterBlog) return false;
     if (state.filterCategory !== "all" && p.category !== state.filterCategory) return false;
-    const done = isPublished(p.id);
-    if (state.filterStatus === "pending" && done) return false;
-    if (state.filterStatus === "published" && !done) return false;
+    const status = getPostStatus(p.id);
+    if (state.filterStatus !== "all" && status !== state.filterStatus) return false;
     if (q) {
       const hay = `${p.title} ${p.policy_name} ${p.main_keyword} ${(p.tags || []).join(" ")}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -487,7 +541,7 @@ function renderPostList() {
 
   container.innerHTML = filtered
     .map((p) => {
-      const done = isPublished(p.id);
+      const status = getPostStatus(p.id);
       const selected = p.id === state.selectedPostId;
       const blog = getPostBlog(p);
       const langBadge = blog === "en" ? `<span class="lang-badge en">[EN]</span>` : `<span class="lang-badge ko">[KR]</span>`;
@@ -497,13 +551,13 @@ function renderPostList() {
           ? `${Number(p.word_count).toLocaleString("ko-KR")} words`
           : `${Number(p.char_count_total || 0).toLocaleString("ko-KR")}자`;
       return `
-        <button type="button" class="post-item ${selected ? "selected" : ""}" data-post-id="${escapeHtml(p.id)}" role="listitem">
+        <button type="button" class="post-item ${selected ? "selected" : ""} ${status === "skipped" ? "is-skipped" : ""}" data-post-id="${escapeHtml(p.id)}" role="listitem">
           <div class="post-item-top">
             <div style="display:flex;align-items:center;gap:5px;">
               ${langBadge}
               <span class="cat-tag">${escapeHtml(p.category || "복지정책")}</span>
             </div>
-            <span class="status-tag ${done ? "published" : "pending"}">${done ? "발행 완료" : "발행 대기"}</span>
+            ${getStatusBadgeHtml(status)}
           </div>
           <h3 class="post-item-title">${escapeHtml(p.title)}</h3>
           <div class="post-item-meta">
@@ -606,14 +660,16 @@ function buildKoSummaryHtml(post) {
 }
 
 function renderPostDetail(post) {
-  const done = isPublished(post.id);
+  const status = getPostStatus(post.id);
+  const done = status === "published";
+  const skipped = status === "skipped";
   const audit = post.audit || {};
   const blog = getPostBlog(post);
   const writeUrl = state.settings?.blog?.new_post_url || "https://smartinfo-desk.tistory.com/manage/newpost";
 
   const mobStatus = document.getElementById("mobile-detail-status");
   if (mobStatus) {
-    mobStatus.innerHTML = `<span class="status-tag ${done ? "published" : "pending"}">${done ? "발행 완료" : "발행 대기"}</span>`;
+    mobStatus.innerHTML = getStatusBadgeHtml(status);
   }
 
   // 탭 상태 보정
@@ -633,7 +689,7 @@ function renderPostDetail(post) {
         <div class="workbench-meta-row">
           <span class="lang-badge en">[EN]</span>
           <span class="cat-tag">${escapeHtml(post.region || "GLOBAL")} · ${escapeHtml(post.category)}</span>
-          <span class="status-tag ${done ? "published" : "pending"}">${done ? "발행 완료" : "발행 대기"}</span>
+          ${getStatusBadgeHtml(status)}
           <span>작성일 ${escapeHtml(post.date)}</span>
           <span>${Number(audit.word_count || 0).toLocaleString("ko-KR")} words</span>
           <span class="${(audit.seo_score || 0) >= 85 ? "seo-chip" : "seo-chip warn"}">SEO ${audit.seo_score ?? "-"}점</span>
@@ -648,6 +704,9 @@ function renderPostDetail(post) {
           <span class="spacer"></span>
           <button type="button" class="btn-success-toggle ${done ? "is-done" : ""}" id="act-toggle-done">
             ${done ? "✓ 발행 완료됨" : "발행 완료 표시"}
+          </button>
+          <button type="button" class="btn-skip-toggle ${skipped ? "is-skipped" : ""}" id="act-toggle-skip">
+            ${skipped ? "✕ 발행 제외됨" : "발행 제외"}
           </button>
           ${post.sourceUrl ? `<a class="btn-ghost" href="${escapeHtml(post.sourceUrl)}" target="_blank" rel="noopener noreferrer">공식 원문</a>` : ""}
         </div>
@@ -693,13 +752,16 @@ function renderPostDetail(post) {
     document.getElementById("act-toggle-done").addEventListener("click", () => {
       togglePublished(post.id);
     });
+    document.getElementById("act-toggle-skip").addEventListener("click", () => {
+      toggleSkipped(post.id);
+    });
   } else {
     contentEl.innerHTML = `
       <div class="workbench-header">
         <div class="workbench-meta-row">
           <span class="lang-badge ko">[KR]</span>
           <span class="cat-tag">${escapeHtml(post.category)}</span>
-          <span class="status-tag ${done ? "published" : "pending"}">${done ? "발행 완료" : "발행 대기"}</span>
+          ${getStatusBadgeHtml(status)}
           <span>작성일 ${escapeHtml(post.date)}</span>
           <span>본문 ${Number(audit.char_count_total || 0).toLocaleString("ko-KR")}자 (공백 제외 ${Number(audit.char_count_no_space || 0).toLocaleString("ko-KR")}자)</span>
           <span class="${(audit.seo_score || 0) >= 85 ? "seo-chip" : "seo-chip warn"}">SEO ${audit.seo_score ?? "-"}점</span>
@@ -714,6 +776,9 @@ function renderPostDetail(post) {
           <span class="spacer"></span>
           <button type="button" class="btn-success-toggle ${done ? "is-done" : ""}" id="act-toggle-done">
             ${done ? "✓ 발행 완료됨" : "발행 완료 표시"}
+          </button>
+          <button type="button" class="btn-skip-toggle ${skipped ? "is-skipped" : ""}" id="act-toggle-skip">
+            ${skipped ? "✕ 발행 제외됨" : "발행 제외"}
           </button>
           <a class="btn-ghost" href="${escapeHtml(writeUrl)}" target="_blank" rel="noopener noreferrer">티스토리 글쓰기</a>
         </div>
@@ -741,6 +806,9 @@ function renderPostDetail(post) {
     });
     document.getElementById("act-toggle-done").addEventListener("click", () => {
       togglePublished(post.id);
+    });
+    document.getElementById("act-toggle-skip").addEventListener("click", () => {
+      toggleSkipped(post.id);
     });
   }
 
@@ -1249,7 +1317,8 @@ function bindEvents() {
   });
 
   document.getElementById("btn-export-state")?.addEventListener("click", () => {
-    copyText(JSON.stringify(state.publishedMap), "발행 완료 백업 데이터를 복사했습니다. 다른 기기에서 불러오세요.");
+    const payload = { published: state.publishedMap, skipped: state.skippedMap };
+    copyText(JSON.stringify(payload), "발행 완료·제외 상태 백업 데이터를 복사했습니다.");
   });
 
   document.getElementById("btn-import-state")?.addEventListener("click", () => {
@@ -1260,14 +1329,20 @@ function bindEvents() {
       if (typeof parsed !== "object" || Array.isArray(parsed) || parsed === null) {
         throw new Error("형식 오류");
       }
-      state.publishedMap = { ...state.publishedMap, ...parsed };
+      if (parsed.published || parsed.skipped) {
+        state.publishedMap = { ...state.publishedMap, ...(parsed.published || {}) };
+        state.skippedMap = { ...state.skippedMap, ...(parsed.skipped || {}) };
+      } else {
+        state.publishedMap = { ...state.publishedMap, ...parsed };
+      }
       savePublishedMap();
+      saveSkippedMap();
       renderStats();
       renderPostList();
       if (state.selectedPostId && state.postCache.has(state.selectedPostId)) {
         renderPostDetail(state.postCache.get(state.selectedPostId));
       }
-      showToast("발행 완료 상태를 병합해 불러왔습니다.");
+      showToast("발행 완료·제외 상태를 병합해 불러왔습니다.");
     } catch {
       showToast("올바른 JSON 형식이 아닙니다. 다시 확인해 주세요.");
     }

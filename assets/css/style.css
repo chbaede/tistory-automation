@@ -735,6 +735,33 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   border-color: #A6DEC9;
 }
 
+.btn-skip-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.btn-skip-toggle:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.btn-skip-toggle.is-skipped {
+  background: #EDF1F7;
+  color: #475569;
+  border-color: #CBD5E1;
+}
+
 /* 뷰 전환 */
 .view {
   display: none;
@@ -908,6 +935,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .status-tag.published {
   background: var(--accent-success-soft);
   color: var(--accent-success);
+}
+
+.status-tag.skipped {
+  background: #EDF1F7;
+  color: #64748B;
+}
+
+.post-item.is-skipped {
+  opacity: 0.68;
 }
 
 .post-item-title {
@@ -1621,7 +1657,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
   .copy-action-bar .btn-primary,
   .copy-action-bar .btn-secondary,
-  .copy-action-bar .btn-success-toggle {
+  .copy-action-bar .btn-success-toggle,
+  .copy-action-bar .btn-skip-toggle {
     flex: 1 1 calc(50% - 6px);
     padding: 9px 8px;
     font-size: 13px;
