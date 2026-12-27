@@ -785,7 +785,7 @@ function renderRuns() {
 
   const tbody = document.getElementById("runs-tbody");
   if (!state.runs.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">아직 기록된 자동 실행 이력이 없습니다.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">아직 기록된 자동 실행 이력이 없습니다.</td></tr>`;
     return;
   }
 
@@ -794,6 +794,18 @@ function renderRuns() {
       const statusLabel = r.status === "success" ? "성공" : r.status === "partial" ? "부분성공" : "실패";
       const triggerLabel = r.trigger === "cron" ? "자동 Cron" : "수동 실행";
       const rowClass = r.status === "failed" ? "row-failed" : r.status === "partial" ? "row-partial" : "";
+      const tu = r.token_usage;
+      let tokenHtml = "-";
+      if (tu && Number(tu.total_tokens || 0) > 0) {
+        const sub = [
+          `입력 ${Number(tu.input_tokens || 0).toLocaleString("ko-KR")}`,
+          `출력 ${Number(tu.output_tokens || 0).toLocaleString("ko-KR")}`,
+          tu.thinking_tokens ? `추론 ${Number(tu.thinking_tokens).toLocaleString("ko-KR")}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        tokenHtml = `<strong>${Number(tu.total_tokens).toLocaleString("ko-KR")}</strong><div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${sub}</div>`;
+      }
       const msgHtml =
         r.status === "failed" || r.status === "partial"
           ? `<div class="run-err-msg">${escapeHtml(r.message || "-")}</div><button type="button" class="btn-ghost" style="margin-top:6px;padding:4px 8px;font-size:12px;" data-copy-run-idx="${idx}">오류 복사</button>`
@@ -806,6 +818,7 @@ function renderRuns() {
           <td>${r.generated_count ?? 0} / ${r.requested_count ?? 0}편</td>
           <td>${r.avg_chars ? `${Number(r.avg_chars).toLocaleString("ko-KR")}자` : "-"}</td>
           <td>${r.avg_seo_score ? `${r.avg_seo_score}점` : "-"}</td>
+          <td>${tokenHtml}</td>
           <td>${r.duration_sec ? `${r.duration_sec}초` : "-"}</td>
           <td>${msgHtml}</td>
         </tr>

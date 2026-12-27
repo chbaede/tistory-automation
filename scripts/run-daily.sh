@@ -110,6 +110,8 @@ if [[ -n "$AGY_EFFORT" && "$AGY_EFFORT" != "__DEFAULT__" ]]; then
   EFFORT_ARGS+=(--effort "$AGY_EFFORT")
 fi
 
+RAW_USAGE_FILES=()
+
 # 실패 기록 및 푸시 헬퍼
 finalize_and_push() {
   local status="$1"
@@ -118,6 +120,14 @@ finalize_and_push() {
   local end_epoch duration
   end_epoch="$(date +%s)"
   duration=$((end_epoch - START_EPOCH))
+
+  local usage_args=()
+  if (( ${#RAW_USAGE_FILES[@]} > 0 )); then
+    python3 scripts/post_processor.py sum-usage --output "$WORKDIR/run_usage.json" "${RAW_USAGE_FILES[@]}" || true
+    if [[ -f "$WORKDIR/run_usage.json" ]]; then
+      usage_args+=(--usage-json "$WORKDIR/run_usage.json")
+    fi
+  fi
 
   python3 scripts/post_processor.py record-run \
     --run-id "$RUN_ID" \
@@ -128,7 +138,8 @@ finalize_and_push() {
     --requested-count "$POSTS_PER_DAY" \
     --post-ids "$post_ids_csv" \
     --model "$MODEL_LABEL" \
-    --message "$message"
+    --message "$message" \
+    "${usage_args[@]}"
 
   # 현재 agy 남은 토큰·쿼터 현황 수집 (실패해도 글 푸시는 계속 진행)
   if agy usage --json > "$WORKDIR/usage_raw.json" 2>/dev/null; then
@@ -184,6 +195,7 @@ if ! agy \
   finalize_and_push "failed" "" "$ERR_MSG"
   exit 1
 fi
+RAW_USAGE_FILES+=("$TOPIC_RAW_FILE")
 
 if ! python3 scripts/post_processor.py extract-json --input "$TOPIC_RAW_FILE" --output "$TOPIC_CLEAN_FILE"; then
   ERR_MSG="주제 발굴 JSON 파싱 실패"
@@ -250,6 +262,7 @@ for topic_file in "$WORKDIR"/topics/topic_*.json; do
       log "  ↳ agy 호출 실패 (시도 ${ATTEMPT}): $(tail -n 3 "$WORKDIR/post_stderr.log" | tr '\n' ' ')"
       continue
     fi
+    RAW_USAGE_FILES+=("$POST_RAW_FILE")
 
     if ! python3 scripts/post_processor.py extract-json --input "$POST_RAW_FILE" --output "$POST_CLEAN_FILE"; then
       log "  ↳ JSON 추출 실패 (시도 ${ATTEMPT})"

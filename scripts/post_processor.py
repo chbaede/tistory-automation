@@ -550,6 +550,17 @@ def cmd_record_run(args: argparse.Namespace) -> None:
             chars_list.append(p["audit"].get("char_count_total", 0))
             scores_list.append(p["audit"].get("seo_score", 0))
 
+    token_usage = None
+    if args.usage_json:
+        upath = Path(args.usage_json)
+        if upath.exists():
+            token_usage = load_json(upath, None)
+        else:
+            try:
+                token_usage = json.loads(args.usage_json)
+            except Exception:
+                token_usage = None
+
     run_entry = {
         "run_id": args.run_id or now.strftime("run-%Y%m%d-%H%M%S"),
         "started_at": args.started_at or now.isoformat(timespec="seconds"),
@@ -562,6 +573,7 @@ def cmd_record_run(args: argparse.Namespace) -> None:
         "post_ids": post_ids,
         "avg_chars": round(sum(chars_list) / len(chars_list)) if chars_list else 0,
         "avg_seo_score": round(sum(scores_list) / len(scores_list)) if scores_list else 0,
+        "token_usage": token_usage,
         "model": args.model or "agy 기본 모델",
         "host": args.host or os.uname().nodename,
         "message": args.message or "",
@@ -576,6 +588,41 @@ def cmd_record_run(args: argparse.Namespace) -> None:
             "runs": runs[:120],
         },
     )
+
+
+def cmd_sum_usage(args: argparse.Namespace) -> None:
+    totals = {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "thinking_tokens": 0,
+        "cache_read_tokens": 0,
+        "total_tokens": 0,
+    }
+    for fpath in args.files:
+        p = Path(fpath)
+        if not p.exists():
+            continue
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        usage = data.get("usage") if isinstance(data, dict) else None
+        if not isinstance(usage, dict):
+            continue
+        for k in totals:
+            val = usage.get(k)
+            if isinstance(val, (int, float)):
+                totals[k] += int(val)
+
+    if totals["total_tokens"] == 0:
+        totals["total_tokens"] = (
+            totals["input_tokens"] + totals["output_tokens"] + totals["thinking_tokens"]
+        )
+    out = json.dumps(totals, ensure_ascii=False)
+    if args.output:
+        Path(args.output).write_text(out + "\n", encoding="utf-8")
+    else:
+        sys.stdout.write(out + "\n")
 
 
 def cmd_record_usage(args: argparse.Namespace) -> None:
@@ -657,7 +704,13 @@ def main() -> None:
     p_run.add_argument("--model", default="")
     p_run.add_argument("--host", default="")
     p_run.add_argument("--message", default="")
+    p_run.add_argument("--usage-json", default="")
     p_run.set_defaults(func=cmd_record_run)
+
+    p_sum = sub.add_parser("sum-usage")
+    p_sum.add_argument("--output", default="")
+    p_sum.add_argument("files", nargs="*")
+    p_sum.set_defaults(func=cmd_sum_usage)
 
     p_usage = sub.add_parser("record-usage")
     p_usage.add_argument("--input", default="")
