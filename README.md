@@ -21,19 +21,28 @@
 ## 서버 빠른 설치
 
 ```bash
-# 1. agy 로그인 및 git push 인증 확인
+# 1. agy 로그인, SSH 접속, Git 커밋 작성자 확인
 agy login
-git ls-remote https://github.com/chbaede/tistory-automation.git
+ssh -T git@github.com
+git config --global user.name "스마트인포 자동화"
+git config --global user.email "bot@yocto.co.kr"
 
-# 2. 스크립트 실행을 위해 서버에 부트스트랩 (실제 글은 서버에 남지 않음)
+# 2. 대시보드 암호 및 SSH 저장소 환경변수 설정 (chmod 600)
+umask 077
+printf 'export DASHBOARD_PASSWORD=%q\n' '설정한_대시보드_비밀번호' > ~/.tistory-automation.env
+echo 'export REPO_URL="git@github.com:chbaede/tistory-automation.git"' >> ~/.tistory-automation.env
+chmod 600 ~/.tistory-automation.env
+
+# 3. 실행 스크립트 내려받기 (실제 글은 서버에 남지 않음)
 mkdir -p ~/tistory-automation-runner
 curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-daily.sh -o ~/tistory-automation-runner/run-daily.sh
 curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/install-cron.sh -o ~/tistory-automation-runner/install-cron.sh
 chmod +x ~/tistory-automation-runner/*.sh
 
-# 3. 매일 오전 6시(독일 시간 · Europe/Berlin, CEST/CET 자동 반영) 자동 실행 등록
+# 4. 매일 오전 6시(독일 시간 · Europe/Berlin, CEST/CET 자동 반영) Cron 등록
 ~/tistory-automation-runner/install-cron.sh --schedule "0 6 * * *"
 
-# 4. 즉시 1편 테스트 실행
+# 5. 푸시 연동 테스트(5초) -> 실제 1편 생성 테스트
+~/tistory-automation-runner/install-cron.sh --push-test
 ~/tistory-automation-runner/install-cron.sh --test
 ```

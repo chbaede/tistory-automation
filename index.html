@@ -266,34 +266,48 @@
         <div class="guide-grid">
           <article class="panel guide-step">
             <div class="step-num">1단계</div>
-            <h3>서버 사전 확인 (agy 로그인 · Git 푸시 권한)</h3>
-            <p>서버에서 <code>agy</code> 인증과 <code>chbaede/tistory-automation</code> 저장소 푸시 권한(SSH 키 또는 PAT)을 한 번만 확인합니다.</p>
+            <h3>서버 사전 확인 (agy · Git SSH · 작성자 설정)</h3>
+            <p>서버에서 <code>agy</code> 로그인, GitHub SSH 접속, 자동 커밋용 Git 이름·이메일을 한 번만 확인합니다.</p>
             <div class="cmd-box">
               <pre>agy login
 agy --version
-git ls-remote https://github.com/chbaede/tistory-automation.git</pre>
+ssh -T git@github.com
+git config --global user.name "스마트인포 자동화"
+git config --global user.email "bot@yocto.co.kr"</pre>
               <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
             </div>
           </article>
 
           <article class="panel guide-step">
             <div class="step-num">2단계</div>
-            <h3>실행 스크립트 서버 배치 (글은 저장 안 됨)</h3>
-            <p>실행기 스크립트 2개만 서버에 내려받습니다. 실제 실행 시에는 <code>/tmp</code> 임시 폴더에서 생성·푸시 후 즉시 삭제됩니다.</p>
+            <h3>암호 및 SSH 저장소 환경변수 설정</h3>
+            <p>대시보드 잠금 해제에 쓰는 비밀번호와 SSH 저장소 주소를 서버 비공개 파일(<code>chmod 600</code>)에 저장합니다. 비밀번호 원문은 GitHub에 올라가지 않습니다.</p>
             <div class="cmd-box">
-              <pre>mkdir -p ~/tistory-automation-runner
-curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-daily.sh -o ~/tistory-automation-runner/run-daily.sh
-curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/install-cron.sh -o ~/tistory-automation-runner/install-cron.sh
-chmod +x ~/tistory-automation-runner/*.sh
-grep -q '^export REPO_URL=' ~/.tistory-automation.env 2>/dev/null || echo 'export REPO_URL="git@github.com:chbaede/tistory-automation.git"' >> ~/.tistory-automation.env</pre>
+              <pre>umask 077
+printf 'export DASHBOARD_PASSWORD=%q\n' '여기에_비밀번호_입력' > ~/.tistory-automation.env
+echo 'export REPO_URL="git@github.com:chbaede/tistory-automation.git"' >> ~/.tistory-automation.env
+chmod 600 ~/.tistory-automation.env</pre>
               <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
             </div>
           </article>
 
           <article class="panel guide-step">
             <div class="step-num">3단계</div>
-            <h3>매일 자동 실행 Cron 등록</h3>
-            <p>기본값은 매일 오전 6시(독일 시간 · <code>Europe/Berlin</code>, CEST/CET 자동 반영)에 3편 자동 생성입니다. 원하면 <code>--schedule</code>로 시간을 바꿀 수 있습니다.</p>
+            <h3>실행 스크립트 서버 배치 (글은 저장 안 됨)</h3>
+            <p>실행기 스크립트 2개만 서버에 내려받습니다. 실제 실행 시에는 <code>/tmp</code> 임시 폴더에서 생성·암호화·푸시 후 즉시 삭제됩니다.</p>
+            <div class="cmd-box">
+              <pre>mkdir -p ~/tistory-automation-runner
+curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-daily.sh -o ~/tistory-automation-runner/run-daily.sh
+curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/install-cron.sh -o ~/tistory-automation-runner/install-cron.sh
+chmod +x ~/tistory-automation-runner/*.sh</pre>
+              <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
+            </div>
+          </article>
+
+          <article class="panel guide-step">
+            <div class="step-num">4단계</div>
+            <h3>매일 자동 실행 Cron 등록 (독일 시간 06시)</h3>
+            <p>기본값은 독일 시간(<code>Europe/Berlin</code>, CEST/CET 자동 반영) 매일 오전 6시에 3편 생성입니다. <code>--status</code>로 등록 상태를, <code>--uninstall</code>로 해제를 할 수 있습니다.</p>
             <div class="cmd-box">
               <pre>~/tistory-automation-runner/install-cron.sh --schedule "0 6 * * *"
 ~/tistory-automation-runner/install-cron.sh --status</pre>
@@ -302,11 +316,29 @@ grep -q '^export REPO_URL=' ~/.tistory-automation.env 2>/dev/null || echo 'expor
           </article>
 
           <article class="panel guide-step">
-            <div class="step-num">4단계</div>
-            <h3>즉시 1편 테스트 실행 및 확인</h3>
-            <p>등록 직후 아래 명령으로 1편만 시험 생성하면 약 1~3분 뒤 GitHub 푸시와 함께 이 대시보드에 새 글과 실행 기록이 나타납니다.</p>
+            <div class="step-num">5단계</div>
+            <h3>푸시 연동 테스트 &amp; 1편 실전 테스트</h3>
+            <p>먼저 <code>--push-test</code>로 토큰 소모 없이 SSH·암호화·쿼터 수집을 5초 만에 확인한 뒤, <code>--test</code>로 실제 글 1편 생성을 시험합니다.</p>
             <div class="cmd-box">
-              <pre>~/tistory-automation-runner/install-cron.sh --test</pre>
+              <pre>~/tistory-automation-runner/install-cron.sh --push-test
+~/tistory-automation-runner/install-cron.sh --test
+tail -n 40 ~/tistory-automation-cron.log</pre>
+              <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
+            </div>
+          </article>
+
+          <article class="panel guide-step">
+            <div class="step-num">6단계</div>
+            <h3>최초 암호화 · 비밀번호 변경 방법</h3>
+            <p>저장소를 처음 암호화하거나 비밀번호를 바꿀 때는 로컬(또는 클론 폴더)에서 아래 순서대로 실행합니다. 변경 후 서버의 <code>~/.tistory-automation.env</code>도 새 비밀번호로 맞춰 주세요.</p>
+            <div class="cmd-box">
+              <pre># 최초 1회 암호화
+./scripts/set-password.sh
+git add data/ && git commit -m "chore: 대시보드 데이터 암호화 적용" && git push
+
+# 비밀번호 변경 시 (기존 암호로 복호화 -> 새 암호로 재암호화)
+DASHBOARD_PASSWORD='기존암호' python3 scripts/vault.py decrypt-all
+./scripts/set-password.sh</pre>
               <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
             </div>
           </article>
