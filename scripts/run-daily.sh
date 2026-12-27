@@ -83,7 +83,7 @@ g = cfg.get("generation", {})
 print(
   g.get("posts_per_day", 3),
   g.get("agy_model", "") or "__DEFAULT__",
-  g.get("agy_effort", "high"),
+  g.get("agy_effort", "") or "__DEFAULT__",
   g.get("topic_timeout", "240s"),
   g.get("post_timeout", "480s"),
   g.get("max_retries_per_post", 1),
@@ -106,7 +106,7 @@ if [[ -n "$AGY_MODEL" && "$AGY_MODEL" != "__DEFAULT__" ]]; then
 fi
 
 EFFORT_ARGS=()
-if [[ -n "$AGY_EFFORT" ]]; then
+if [[ -n "$AGY_EFFORT" && "$AGY_EFFORT" != "__DEFAULT__" ]]; then
   EFFORT_ARGS+=(--effort "$AGY_EFFORT")
 fi
 
@@ -171,7 +171,6 @@ TOPIC_CLEAN_FILE="$WORKDIR/topics.json"
 python3 scripts/post_processor.py render-topic-prompt --count "$POSTS_PER_DAY" > "$TOPIC_PROMPT_FILE"
 
 if ! agy \
-  --mode auto \
   --dangerously-skip-permissions \
   --disable-slash-commands \
   --output-format json \
@@ -240,7 +239,6 @@ for topic_file in "$WORKDIR"/topics/topic_*.json; do
       "${RETRY_FLAG[@]}" > "$POST_PROMPT_FILE"
 
     if ! agy \
-      --mode auto \
       --dangerously-skip-permissions \
       --disable-slash-commands \
       --output-format json \
