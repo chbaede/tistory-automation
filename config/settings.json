@@ -37,7 +37,7 @@
       "lang": "en",
       "url": "https://global-policy.tistory.com/",
       "new_post_url": "https://global-policy.tistory.com/manage/newpost",
-      "posts_per_day": 2,
+      "posts_per_day": 3,
       "min_chars_total": 4000,
       "min_words": 1000,
       "cron_schedule": "0 7 * * *",

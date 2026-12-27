@@ -13,7 +13,7 @@ Use web search to find **{{POSTS_COUNT}} recent, high-search-intent official pol
 ## 2. Selection Criteria
 1. **Recency & High Click Intent**: Newly announced or recently effective changes in {{TODAY_YEAR}}–{{NEXT_YEAR}} where readers urgently search *"Do I still qualify?"*, *"What changed?"*, *"New threshold / deadline"*, or *"How to apply"*.
 2. **Clear Before vs. After Delta**: Pick policies with concrete numerical or rule changes (income thresholds, credit amounts, visa salary minimums, application deadlines, phase-out dates).
-3. **Regional Diversity**: When selecting 2 topics, pick from **two different regions** (e.g., 1 US + 1 UK, or 1 UK + 1 EU).
+3. **Regional & Topic Diversity (Strict)**: When selecting {{POSTS_COUNT}} topics (typically 3), spread them across **all 3 regions (1 US + 1 UK + 1 EU)** and across **different policy themes** (e.g., 1 Visa/Immigration + 1 Tax/Allowance/Benefit + 1 Green/EV/Energy Subsidy). Never pick two topics from the same country or the same narrow theme on the same day.
 4. **Strict Primary Source Verification**: Every topic MUST have a verified direct official government URL in `official_sources`. Never rely solely on third-party rumors.
 
 ## 3. Deduplication List (Do NOT Repeat Recent Topics)

@@ -17,6 +17,8 @@ const state = {
   runsUpdatedAt: "",
   usage: null,
   history: [],
+  historyLoaded: false,
+  settingsViewLoaded: false,
   selectedPostId: null,
   postCache: new Map(),
   activeView: "posts",
@@ -365,13 +367,15 @@ async function fetchTextFile(path) {
 async function loadAllData() {
   state.textFileCache.clear();
   state.postCache.clear();
+  state.historyLoaded = false;
+  state.settingsViewLoaded = false;
 
   try {
-    const [settings, indexData, runsData, historyData, usageData] = await Promise.all([
+    // 초기 화면에 꼭 필요한 데이터만 우선 병렬 로드 (모바일 복호화 속도 최적화)
+    const [settings, indexData, runsData, usageData] = await Promise.all([
       fetchJson("config/settings.json").catch(() => ({})),
       fetchJson("data/posts-index.json").catch(() => ({ posts: [] })),
       fetchJson("data/runs.json").catch(() => ({ runs: [] })),
-      fetchJson("data/topics-history.json").catch(() => ({ topics: [] })),
       fetchJson("data/usage.json").catch(() => null),
     ]);
 
@@ -379,7 +383,6 @@ async function loadAllData() {
     state.postsIndex = indexData.posts || [];
     state.runs = runsData.runs || [];
     state.runsUpdatedAt = runsData.updated_at || "";
-    state.history = historyData.topics || [];
     state.usage = usageData;
 
     applySettingsLinks();
@@ -388,7 +391,6 @@ async function loadAllData() {
     renderPostList();
     renderUsage();
     renderRuns();
-    renderSettingsView();
 
     if (state.postsIndex.length > 0) {
       const targetId =
@@ -404,12 +406,22 @@ async function loadAllData() {
         `<div class="detail-empty"><p>아직 생성된 블로그 글이 없습니다. 서버 Cron 테스트를 실행하면 자동으로 여기에 표시됩니다.</p></div>`;
     }
 
-    // 현재 열려있는 코드 뷰어 갱신
     if (state.activeView === "prompts") loadPromptTab();
     if (state.activeView === "cron") loadScriptTab();
+    if (state.activeView === "settings") loadSettingsTab();
   } catch (err) {
     showToast(`데이터를 불러오지 못했습니다: ${err.message}`);
   }
+}
+
+async function loadSettingsTab() {
+  if (!state.historyLoaded) {
+    const historyData = await fetchJson("data/topics-history.json").catch(() => ({ topics: [] }));
+    state.history = historyData.topics || [];
+    state.historyLoaded = true;
+  }
+  await renderSettingsView();
+  state.settingsViewLoaded = true;
 }
 
 function applySettingsLinks() {
@@ -1277,6 +1289,7 @@ function switchView(viewName) {
 
   if (viewName === "prompts") loadPromptTab();
   if (viewName === "cron") loadScriptTab();
+  if (viewName === "settings" && !state.settingsViewLoaded) loadSettingsTab();
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
@@ -1296,9 +1309,14 @@ function bindEvents() {
     document.getElementById("posts-layout")?.classList.remove("mobile-detail-open");
   });
 
+  let searchTimer = null;
   document.getElementById("search-input")?.addEventListener("input", (e) => {
-    state.filterQuery = e.target.value;
-    renderPostList();
+    clearTimeout(searchTimer);
+    const val = e.target.value;
+    searchTimer = setTimeout(() => {
+      state.filterQuery = val;
+      renderPostList();
+    }, 120);
   });
 
   document.getElementById("category-filter")?.addEventListener("change", (e) => {

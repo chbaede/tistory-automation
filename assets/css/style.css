@@ -537,7 +537,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   word-break: break-word;
 }
 
-/* 블로그 필터 탭 (전체 | 한국어 | 영어) */
+/* 블로그 필터 탭 (발행 글 관리 상단) */
 .blog-filter-bar {
   display: inline-flex;
   flex-wrap: wrap;
@@ -546,7 +546,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 5px;
-  align-self: flex-start;
+  margin-bottom: 14px;
 }
 
 .blog-tab {
@@ -1098,6 +1098,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   max-width: 780px;
   margin: 0 auto;
   background: #FFFFFF;
+  overflow-wrap: anywhere;
+}
+
+.preview-frame img {
+  max-width: 100%;
+  height: auto;
 }
 
 .ad-preview-placeholder {
@@ -1614,8 +1620,29 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
   .stat-cell:nth-child(3),
   .stat-cell:nth-child(4) {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+
+  .stat-cell:nth-child(5) {
+    grid-column: 1 / -1;
     border-bottom: 0;
     padding-bottom: 0;
+  }
+
+  .filter-row {
+    grid-template-columns: 1fr;
+  }
+
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    width: 100%;
+  }
+
+  .seg-btn {
+    padding: 7px 4px;
+    text-align: center;
   }
 
   .stat-actions {
@@ -1670,9 +1697,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   }
 
   .copy-action-bar {
-    position: sticky;
-    top: 93px;
-    z-index: 15;
+    position: static;
     padding: 8px;
     gap: 6px;
   }
@@ -1708,14 +1733,24 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
   .blog-filter-bar {
     width: 100%;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    margin-bottom: 12px;
+  }
+
+  .blog-filter-bar::-webkit-scrollbar {
+    display: none;
   }
 
   .blog-tab {
+    flex: 0 0 auto;
     justify-content: center;
-    padding: 7px 6px;
+    padding: 7px 11px;
     font-size: 12.5px;
+    white-space: nowrap;
   }
 
   .run-alert {
