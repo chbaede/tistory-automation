@@ -343,7 +343,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 /* 상단 요약 바 */
 .status-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
   align-items: center;
   gap: 12px;
   background: var(--bg-surface);
@@ -360,8 +360,66 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   padding-right: 12px;
 }
 
-.stat-cell:nth-child(4) {
+.stat-cell:nth-child(5) {
   border-right: 0;
+}
+
+/* agy 쿼터 카드 */
+.usage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.usage-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  background: #FAFBFD;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.usage-card-title {
+  font-weight: 700;
+  font-size: 14.5px;
+  color: var(--ink-primary);
+}
+
+.usage-bucket {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.usage-bucket-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+}
+
+.usage-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.usage-bar-fill {
+  height: 100%;
+  background: var(--accent-primary);
+  border-radius: 999px;
+}
+
+.usage-bar-fill.low {
+  background: var(--accent-warn);
+}
+
+.usage-reset {
+  font-size: 11.5px;
+  color: var(--ink-muted);
 }
 
 .stat-label {
@@ -1357,7 +1415,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   }
 
   .guide-grid,
-  .settings-grid {
+  .settings-grid,
+  .usage-grid {
     grid-template-columns: 1fr;
   }
 

@@ -129,6 +129,11 @@ finalize_and_push() {
     --model "$MODEL_LABEL" \
     --message "$message"
 
+  # 현재 agy 남은 토큰·쿼터 현황 수집 (실패해도 글 푸시는 계속 진행)
+  if agy usage --json > "$WORKDIR/usage_raw.json" 2>/dev/null; then
+    python3 scripts/post_processor.py record-usage --input "$WORKDIR/usage_raw.json" || true
+  fi
+
   # 비밀번호가 설정되어 있으면 푸시 직전 모든 data/ 파일을 암호화
   if [[ -n "${DASHBOARD_PASSWORD:-}" ]]; then
     python3 scripts/vault.py encrypt-all

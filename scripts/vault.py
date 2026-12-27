@@ -116,7 +116,7 @@ def decrypt_json_obj(envelope: dict[str, Any], password: str) -> Any:
 
 def target_data_files() -> list[Path]:
     files: list[Path] = []
-    for name in ("posts-index.json", "runs.json", "topics-history.json"):
+    for name in ("posts-index.json", "runs.json", "topics-history.json", "usage.json"):
         p = DATA_DIR / name
         if p.exists():
             files.append(p)

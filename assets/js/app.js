@@ -13,6 +13,7 @@ const state = {
   postsIndex: [],
   runs: [],
   runsUpdatedAt: "",
+  usage: null,
   history: [],
   selectedPostId: null,
   postCache: new Map(),
@@ -247,11 +248,12 @@ async function loadAllData() {
   state.postCache.clear();
 
   try {
-    const [settings, indexData, runsData, historyData] = await Promise.all([
+    const [settings, indexData, runsData, historyData, usageData] = await Promise.all([
       fetchJson("config/settings.json").catch(() => ({})),
       fetchJson("data/posts-index.json").catch(() => ({ posts: [] })),
       fetchJson("data/runs.json").catch(() => ({ runs: [] })),
       fetchJson("data/topics-history.json").catch(() => ({ topics: [] })),
+      fetchJson("data/usage.json").catch(() => null),
     ]);
 
     state.settings = settings;
@@ -259,11 +261,13 @@ async function loadAllData() {
     state.runs = runsData.runs || [];
     state.runsUpdatedAt = runsData.updated_at || "";
     state.history = historyData.topics || [];
+    state.usage = usageData;
 
     applySettingsLinks();
     populateCategoryFilter();
     renderStats();
     renderPostList();
+    renderUsage();
     renderRuns();
     renderSettingsView();
 
@@ -336,6 +340,21 @@ function renderStats() {
   if (badge) {
     badge.textContent = String(pendingCount);
     badge.style.display = pendingCount > 0 ? "inline-flex" : "none";
+  }
+
+  const usageEl = document.getElementById("stat-usage");
+  if (usageEl) {
+    const gemini = state.usage?.groups?.find((g) => /gemini/i.test(g.name)) || state.usage?.groups?.[0];
+    if (gemini && gemini.buckets?.length) {
+      const wk = gemini.buckets.find((b) => b.window === "weekly");
+      const h5 = gemini.buckets.find((b) => b.window === "5h");
+      const parts = [];
+      if (wk?.remaining_pct != null) parts.push(`주간 ${Math.round(wk.remaining_pct)}%`);
+      if (h5?.remaining_pct != null) parts.push(`5시간 ${Math.round(h5.remaining_pct)}%`);
+      usageEl.textContent = parts.join(" · ") || "-";
+    } else {
+      usageEl.textContent = "수집 전";
+    }
   }
 
   const lastRunEl = document.getElementById("stat-last-run");
@@ -669,6 +688,52 @@ function renderPostTabPanel(post) {
 // ============================================================================
 // 자동 실행 기록 뷰
 // ============================================================================
+function renderUsage() {
+  const updatedEl = document.getElementById("usage-updated-at");
+  const grid = document.getElementById("usage-grid");
+  if (!grid) return;
+
+  if (!state.usage || !state.usage.groups?.length) {
+    if (updatedEl) updatedEl.textContent = "기록 없음";
+    grid.innerHTML = `<div class="empty-state" style="padding:18px;">아직 수집된 agy 쿼터 정보가 없습니다.</div>`;
+    return;
+  }
+
+  if (updatedEl) {
+    updatedEl.textContent = `기준 시각: ${formatKst(state.usage.updated_at)}`;
+  }
+
+  grid.innerHTML = state.usage.groups
+    .map((g) => {
+      const bucketsHtml = (g.buckets || [])
+        .map((b) => {
+          const pct = b.remaining_pct != null ? Math.max(0, Math.min(100, b.remaining_pct)) : 0;
+          const label = b.window === "weekly" ? "주간 남은 쿼터" : b.window === "5h" ? "5시간 남은 쿼터" : b.name;
+          const resetText = b.reset_time ? `초기화: ${formatKst(b.reset_time)}` : "사용 이력 없음 (100%)";
+          return `
+            <div class="usage-bucket">
+              <div class="usage-bucket-row">
+                <span>${escapeHtml(label)}</span>
+                <strong>${pct}%</strong>
+              </div>
+              <div class="usage-bar">
+                <div class="usage-bar-fill ${pct < 25 ? "low" : ""}" style="width: ${pct}%;"></div>
+              </div>
+              <div class="usage-reset">${escapeHtml(resetText)}</div>
+            </div>
+          `;
+        })
+        .join("");
+      return `
+        <div class="usage-card">
+          <div class="usage-card-title">${escapeHtml(g.name)}</div>
+          ${bucketsHtml}
+        </div>
+      `;
+    })
+    .join("");
+}
+
 function renderRuns() {
   const updatedEl = document.getElementById("runs-updated-at");
   if (updatedEl) {

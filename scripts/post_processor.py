@@ -25,6 +25,7 @@ POSTS_DIR = DATA_DIR / "posts"
 INDEX_PATH = DATA_DIR / "posts-index.json"
 RUNS_PATH = DATA_DIR / "runs.json"
 HISTORY_PATH = DATA_DIR / "topics-history.json"
+USAGE_PATH = DATA_DIR / "usage.json"
 
 KST = dt.timezone(dt.timedelta(hours=9))
 
@@ -577,6 +578,46 @@ def cmd_record_run(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_record_usage(args: argparse.Namespace) -> None:
+    now = kst_now()
+    raw_text = Path(args.input).read_text(encoding="utf-8") if args.input else sys.stdin.read()
+    parsed = unwrap_json_payload(raw_text)
+    cmd_data = parsed.get("command", {}).get("data", {}) if isinstance(parsed, dict) else {}
+    groups_raw = cmd_data.get("groups", [])
+
+    groups = []
+    for g in groups_raw:
+        buckets = []
+        for b in g.get("buckets", []):
+            frac = b.get("remaining_fraction")
+            pct = round(float(frac) * 100, 1) if frac is not None else None
+            buckets.append(
+                {
+                    "id": b.get("id", ""),
+                    "name": b.get("name", ""),
+                    "window": b.get("window", ""),
+                    "remaining_pct": pct,
+                    "reset_time": b.get("reset_time", ""),
+                }
+            )
+        groups.append(
+            {
+                "name": g.get("name", ""),
+                "description": g.get("description", ""),
+                "buckets": buckets,
+            }
+        )
+
+    payload = {
+        "updated_at": now.isoformat(timespec="seconds"),
+        "host": args.host or os.uname().nodename,
+        "status": parsed.get("status", "SUCCESS") if isinstance(parsed, dict) else "SUCCESS",
+        "groups": groups,
+    }
+    save_json(USAGE_PATH, payload)
+    print(json.dumps({"updated_at": payload["updated_at"], "groups": len(groups)}, ensure_ascii=False))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="티스토리 복지 정책 자동화 후처리 도구")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -617,6 +658,11 @@ def main() -> None:
     p_run.add_argument("--host", default="")
     p_run.add_argument("--message", default="")
     p_run.set_defaults(func=cmd_record_run)
+
+    p_usage = sub.add_parser("record-usage")
+    p_usage.add_argument("--input", default="")
+    p_usage.add_argument("--host", default="")
+    p_usage.set_defaults(func=cmd_record_usage)
 
     args = parser.parse_args()
     args.func(args)
