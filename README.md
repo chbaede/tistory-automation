@@ -1,22 +1,19 @@
-# 스마트인포 데스크 — 대한민국 복지 정책 티스토리 자동화
+# 멀티 티스토리 정책 블로그 자동화
 
-매일 최신 대한민국 복지 정책 2~3편을 `agy` CLI로 자동 작성해 GitHub에 저장하고, 전용 한글 대시보드에서 원클릭으로 티스토리에 복사·발행하는 자동화 프로젝트입니다.
+`config/settings.json`의 `blogs` 배열 하나로 여러 티스토리 블로그를 통합 자동 생성·암호화·관리하는 시스템입니다.
 
 - **전용 대시보드 (Desktop / Mobile)**: https://tauto.yocto.co.kr
-- **대상 티스토리 블로그**: https://smartinfo-desk.tistory.com/
+- **SmartInfo Desk (한국 복지 정책)**: https://smartinfo-desk.tistory.com/
+- **Global Policy (US·UK·EU 공식 정책)**: https://global-policy.tistory.com/
 - **저장소**: https://github.com/chbaede/tistory-automation
 
-## 핵심 구조
+## 새 블로그 추가 방법 (확장 아키텍처)
 
-- `index.html`, `assets/` — 한글 전용 정적 대시보드 (GitHub Pages `main` 루트 배포)
-- `robots.txt`, `CNAME`, `.nojekyll` — 검색엔진 전면 차단 및 커스텀 도메인 연결
-- `config/settings.json` — 생성 편수, 4,000자 기준, 애드센스 슬롯, Cron 스케줄 통합 설정
-- `prompts/` — 최신 복지 정책 발굴 프롬프트 & 4,000자+ SEO/애드센스 글 작성 프롬프트
-- `schemas/` — `agy --json-schema` 구조화 출력 스키마
-- `scripts/run-daily.sh` — 서버 Cron 실행 스크립트 (임시 폴더 생성 → GitHub 푸시 → 자동 삭제)
-- `scripts/install-cron.sh` — 서버 Crontab 원클릭 등록/확인/해제/테스트 스크립트
-- `scripts/post_processor.py` — 애드센스 코드 정확 삽입, SEO/분량 검증, Base64 인코딩 및 실행 기록 관리
-- `data/` — 생성된 글(Base64 인코딩 JSON), 글 목록 인덱스, 실행 기록, 중복 방지 주제 이력
+별도 스크립트를 복제할 필요 없이 아래 2단계만 하면 됩니다:
+1. `config/settings.json`의 `"blogs"` 배열에 새 블로그 객체(`id`, `title`, `url`, `new_post_url`, `topic_prompt`, `post_prompt`, `topic_schema`, `post_schema`, `cron_schedule`) 추가
+2. 서버에서 `./scripts/install-cron.sh --blog <새_블로그_id> --schedule "..."` 실행
+
+대시보드의 블로그 필터 탭, 사이드바 글쓰기 버튼, 배지, 실행 기록, Cron 스크립트가 모두 자동으로 인식합니다.
 
 ## 서버 빠른 설치
 
@@ -33,31 +30,31 @@ printf 'export DASHBOARD_PASSWORD=%q\n' '설정한_대시보드_비밀번호' > 
 echo 'export REPO_URL="git@github.com:chbaede/tistory-automation.git"' >> ~/.tistory-automation.env
 chmod 600 ~/.tistory-automation.env
 
-# 3. 실행 스크립트 내려받기 (실제 글은 서버에 남지 않음)
+# 3. 통합 실행 스크립트 내려받기 (실제 글은 서버에 남지 않음)
 mkdir -p ~/tistory-automation-runner
 curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-daily.sh -o ~/tistory-automation-runner/run-daily.sh
-curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-daily-en.sh -o ~/tistory-automation-runner/run-daily-en.sh
 curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/install-cron.sh -o ~/tistory-automation-runner/install-cron.sh
 chmod +x ~/tistory-automation-runner/*.sh
 
-# 4. 매일 자동 실행 Cron 등록 (한국어 06:00 / 영어 정책 07:00, 독일 시간)
-~/tistory-automation-runner/install-cron.sh --schedule "0 6 * * *"
-~/tistory-automation-runner/install-cron.sh --install-en
+# 4. 블로그별 자동 실행 Cron 등록 (독일 시간 Europe/Berlin)
+~/tistory-automation-runner/install-cron.sh --blog smartinfo-desk --schedule "0 6 * * *"
+~/tistory-automation-runner/install-cron.sh --blog global-policy  --schedule "0 7 * * *"
 
-# 5. 푸시 연동 테스트(5초) -> 실제 1편 생성 테스트 (한국어 / 영어)
-~/tistory-automation-runner/install-cron.sh --push-test
-~/tistory-automation-runner/install-cron.sh --test
-~/tistory-automation-runner/install-cron.sh --test-en
+# 5. 푸시 테스트 및 블로그별 1편 생성 테스트
+~/tistory-automation-runner/install-cron.sh --push-test --blog smartinfo-desk
+~/tistory-automation-runner/install-cron.sh --test --blog smartinfo-desk
+~/tistory-automation-runner/install-cron.sh --test --blog global-policy
 ```
 
-## Ubuntu `crontab -e` 영어 정책 블로그(매일 오전 7시) 수동 등록 및 로그 확인
+## Ubuntu `crontab -e` 수동 등록 및 로그 확인
 
 ```cron
 CRON_TZ=Europe/Berlin
-0 7 * * * TZ=Europe/Berlin PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin TRIGGER_SOURCE=cron $HOME/tistory-automation-runner/run-daily-en.sh >> $HOME/tistory-automation-en-cron.log 2>&1 # tistory-automation-daily-en
+0 6 * * * TZ=Europe/Berlin PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin TRIGGER_SOURCE=cron $HOME/tistory-automation-runner/run-daily.sh --blog smartinfo-desk >> $HOME/tistory-automation-smartinfo-desk.log 2>&1 # tistory-automation-smartinfo-desk
+0 7 * * * TZ=Europe/Berlin PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin TRIGGER_SOURCE=cron $HOME/tistory-automation-runner/run-daily.sh --blog global-policy >> $HOME/tistory-automation-global-policy.log 2>&1 # tistory-automation-global-policy
 ```
 
 ```bash
-# 영어 블로그 자동 실행 로그 실시간 확인
-tail -f ~/tistory-automation-en-cron.log
+tail -f ~/tistory-automation-smartinfo-desk.log
+tail -f ~/tistory-automation-global-policy.log
 ```

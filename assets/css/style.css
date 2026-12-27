@@ -283,25 +283,47 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   gap: 10px;
 }
 
-.ext-btn.primary {
+.sidebar-write-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ext-btn {
   display: block;
   text-align: center;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-size: 13.5px;
+  border: 1px solid transparent;
+}
+
+.ext-btn.primary {
   background: var(--accent-primary);
   color: #FFFFFF;
-  font-weight: 600;
-  font-size: 14px;
 }
 
 .ext-btn.primary:hover {
   background: var(--accent-primary-hover);
 }
 
+.ext-btn.secondary {
+  background: var(--accent-success-soft);
+  color: var(--accent-success);
+  border-color: #A6DEC9;
+}
+
+.ext-btn.secondary:hover {
+  background: #D5F2E6;
+}
+
 .sidebar-links {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  font-size: 12.5px;
+  gap: 6px;
+  font-size: 12px;
   padding: 0 2px;
 }
 

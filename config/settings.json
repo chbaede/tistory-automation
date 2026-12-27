@@ -1,23 +1,63 @@
 {
-  "project_name": "스마트인포 데스크 자동화",
-  "blog": {
-    "name": "스마트인포 데스크",
-    "url": "https://smartinfo-desk.tistory.com/",
-    "new_post_url": "https://smartinfo-desk.tistory.com/manage/newpost",
-    "platform": "tistory"
-  },
+  "project_name": "티스토리 정책 블로그 자동화",
   "dashboard": {
     "url": "https://tauto.yocto.co.kr",
     "repo_url": "https://github.com/chbaede/tistory-automation",
     "branch": "main",
     "language": "ko"
   },
+  "blogs": [
+    {
+      "id": "smartinfo-desk",
+      "title": "SmartInfo Desk",
+      "lang": "ko",
+      "url": "https://smartinfo-desk.tistory.com/",
+      "new_post_url": "https://smartinfo-desk.tistory.com/manage/newpost",
+      "posts_per_day": 3,
+      "min_chars_total": 4000,
+      "min_words": 0,
+      "cron_schedule": "0 6 * * *",
+      "cron_human": "매일 오전 06:00 (독일 시간 · Europe/Berlin)",
+      "topic_prompt": "prompts/topic-discovery-prompt.md",
+      "post_prompt": "prompts/blog-post-prompt.md",
+      "topic_schema": "schemas/topics.schema.json",
+      "post_schema": "schemas/post.schema.json",
+      "categories": [
+        "청년·일자리",
+        "민생·생활지원",
+        "신혼·육아·출산",
+        "주거·금융지원",
+        "중장년·시니어",
+        "건강·의료·돌봄"
+      ]
+    },
+    {
+      "id": "global-policy",
+      "title": "Global Policy",
+      "lang": "en",
+      "url": "https://global-policy.tistory.com/",
+      "new_post_url": "https://global-policy.tistory.com/manage/newpost",
+      "posts_per_day": 2,
+      "min_chars_total": 4000,
+      "min_words": 1000,
+      "cron_schedule": "0 7 * * *",
+      "cron_human": "매일 오전 07:00 (독일 시간 · Europe/Berlin)",
+      "topic_prompt": "prompts/en-topic-discovery-prompt.md",
+      "post_prompt": "prompts/en-blog-post-prompt.md",
+      "topic_schema": "schemas/en-topics.schema.json",
+      "post_schema": "schemas/en-post.schema.json",
+      "categories": [
+        "US Policy",
+        "UK Policy",
+        "EU Policy",
+        "Visa & Immigration",
+        "Tax & Credits",
+        "Green & EV Incentives"
+      ]
+    }
+  ],
   "generation": {
-    "posts_per_day": 3,
-    "min_posts_per_day": 2,
-    "max_posts_per_day": 3,
     "min_chars_total": 4000,
-    "target_chars_range": "4300~5500",
     "max_retries_per_post": 1,
     "agy_model": "gemini-4-neon-medium",
     "agy_effort": "",
@@ -25,29 +65,6 @@
     "post_timeout": "480s",
     "cleanup_server_temp": true
   },
-  "en_blog": {
-    "name": "Global Policy Desk (EN)",
-    "posts_per_day": 2,
-    "cron_schedule": "0 7 * * *",
-    "cron_human": "매일 오전 07:00 (독일 시간 · Europe/Berlin)",
-    "regions": ["US", "UK", "EU"],
-    "categories": [
-      "US Policy",
-      "UK Policy",
-      "EU Policy",
-      "Visa & Immigration",
-      "Tax & Credits",
-      "Green & EV Incentives"
-    ]
-  },
-  "categories": [
-    "청년·일자리",
-    "민생·생활지원",
-    "신혼·육아·출산",
-    "주거·금융지원",
-    "중장년·시니어",
-    "건강·의료·돌봄"
-  ],
   "adsense": {
     "client": "ca-pub-6854824605420161",
     "display_slot": "9426228178",
@@ -55,40 +72,10 @@
     "display_count": 2,
     "multiplex_slot": "3998220215",
     "multiplex_at_bottom": true,
-    "include_loader_script": true,
-    "policy_notes": [
-      "광고 위장 및 클릭 유도 문구 절대 금지",
-      "본문 단락 경계의 자연스러운 여백(상하 32px)에 배치",
-      "최상단 첫 화면(Above the fold) 과밀 광고 방지"
-    ]
+    "include_loader_script": true
   },
-  "official_sources_catalog": [
-    { "name": "복지로", "url": "https://www.bokjiro.go.kr", "scope": "중앙·지자체 복지서비스 통합 검색 및 온라인 신청" },
-    { "name": "정부24 · 보조금24", "url": "https://www.gov.kr", "scope": "개인별 맞춤 정부 지원금·보조금 조회 및 신청" },
-    { "name": "대한민국 정책브리핑", "url": "https://www.korea.kr", "scope": "최신 정부 복지 정책 발표 및 보도자료" },
-    { "name": "보건복지부", "url": "https://www.mohw.go.kr", "scope": "기초생활보장·아동·노인·의료·돌봄 공식 공고" },
-    { "name": "고용24", "url": "https://www.work24.go.kr", "scope": "국민취업지원제도·실업급여·내일배움카드" },
-    { "name": "온통청년", "url": "https://www.youthcenter.go.kr", "scope": "중앙부처 및 전국 지자체 청년 정책 통합" },
-    { "name": "서민금융진흥원", "url": "https://www.kinfa.or.kr", "scope": "청년 자산형성·서민 금융 지원" },
-    { "name": "마이홈포털", "url": "https://www.myhome.go.kr", "scope": "청년월세·공공임대·주거급여" },
-    { "name": "전국 지자체 공식 누리집", "url": "https://www.seoul.go.kr", "scope": "서울·경기(잡아바)·부산·인천 등 지자체 민생·청년 지원금" }
-  ],
   "cron": {
-    "timezone": "Europe/Berlin",
-    "schedule": "0 6 * * *",
-    "schedule_human": "매일 오전 06:00 (독일 시간 · Europe/Berlin, CEST/CET 자동 반영)",
-    "alternative_schedules": [
-      {
-        "label": "매일 1회 일괄 생성 (권장)",
-        "cron": "0 6 * * *",
-        "note": "독일 시간 오전 6시에 3편 한 번에 생성 후 GitHub 푸시"
-      },
-      {
-        "label": "오전/오후 분산 생성",
-        "cron": "0 6,16 * * *",
-        "note": "POSTS_PER_DAY=1 또는 2로 설정해 하루 2회 분산 실행"
-      }
-    ]
+    "timezone": "Europe/Berlin"
   },
   "seo_protection": {
     "robots_txt": true,

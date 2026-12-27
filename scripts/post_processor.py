@@ -67,6 +67,40 @@ def load_settings() -> dict[str, Any]:
     return load_json(CONFIG_PATH, {})
 
 
+LEGACY_BLOG_ALIAS = {"ko": "smartinfo-desk", "en": "global-policy"}
+
+
+def resolve_blog_config(settings: dict[str, Any], blog_key: str | None) -> dict[str, Any]:
+    blogs = settings.get("blogs", [])
+    key = LEGACY_BLOG_ALIAS.get((blog_key or "").strip(), (blog_key or "").strip())
+    for b in blogs:
+        if b.get("id") == key:
+            return b
+    if blogs:
+        return blogs[0]
+    return {
+        "id": "smartinfo-desk",
+        "title": "SmartInfo Desk",
+        "lang": "ko",
+        "posts_per_day": 3,
+        "min_chars_total": 4000,
+        "min_words": 0,
+        "topic_prompt": "prompts/topic-discovery-prompt.md",
+        "post_prompt": "prompts/blog-post-prompt.md",
+        "topic_schema": "schemas/topics.schema.json",
+        "post_schema": "schemas/post.schema.json",
+    }
+
+
+def normalize_blog_id(blog_val: str | None, lang_val: str | None = None) -> str:
+    val = (blog_val or "").strip()
+    if val in LEGACY_BLOG_ALIAS:
+        return LEGACY_BLOG_ALIAS[val]
+    if val:
+        return val
+    return "global-policy" if lang_val == "en" else "smartinfo-desk"
+
+
 def kst_now() -> dt.datetime:
     return dt.datetime.now(KST)
 
@@ -304,14 +338,15 @@ def make_slug(text: str) -> str:
 
 def cmd_render_topic_prompt(args: argparse.Namespace) -> None:
     settings = load_settings()
-    blog = getattr(args, "blog", "ko") or "ko"
-    prompt_file = "en-topic-discovery-prompt.md" if blog == "en" else "topic-discovery-prompt.md"
-    template = (PROMPTS_DIR / prompt_file).read_text(encoding="utf-8")
+    blog_cfg = resolve_blog_config(settings, getattr(args, "blog", None))
+    blog_id = blog_cfg["id"]
+    lang = blog_cfg.get("lang", "ko")
+    template = (ROOT_DIR / blog_cfg["topic_prompt"]).read_text(encoding="utf-8")
     now = kst_now()
     history = load_json(HISTORY_PATH, {"topics": []})
     recent = [
         t for t in history.get("topics", [])
-        if (t.get("blog") or "ko") == blog
+        if normalize_blog_id(t.get("blog"), t.get("lang")) == blog_id
     ][:60]
     if recent:
         recent_lines = "\n".join(
@@ -319,10 +354,9 @@ def cmd_render_topic_prompt(args: argparse.Namespace) -> None:
             for t in recent
         )
     else:
-        recent_lines = "- (No previous topics yet)" if blog == "en" else "- (아직 작성된 이력이 없습니다)"
+        recent_lines = "- (No previous topics yet)" if lang == "en" else "- (아직 작성된 이력이 없습니다)"
 
-    default_count = 2 if blog == "en" else settings.get("generation", {}).get("posts_per_day", 3)
-    posts_count = args.count or default_count
+    posts_count = args.count or blog_cfg.get("posts_per_day", 3)
     rendered = (
         template.replace("{{TODAY_DATE}}", now.strftime("%Y-%m-%d"))
         .replace("{{TODAY_YEAR}}", now.strftime("%Y"))
@@ -334,9 +368,10 @@ def cmd_render_topic_prompt(args: argparse.Namespace) -> None:
 
 
 def cmd_render_post_prompt(args: argparse.Namespace) -> None:
-    blog = getattr(args, "blog", "ko") or "ko"
-    prompt_file = "en-blog-post-prompt.md" if blog == "en" else "blog-post-prompt.md"
-    template = (PROMPTS_DIR / prompt_file).read_text(encoding="utf-8")
+    settings = load_settings()
+    blog_cfg = resolve_blog_config(settings, getattr(args, "blog", None))
+    lang = blog_cfg.get("lang", "ko")
+    template = (ROOT_DIR / blog_cfg["post_prompt"]).read_text(encoding="utf-8")
     topic = load_json(Path(args.topic_json), {})
     now = kst_now()
 
@@ -353,7 +388,7 @@ def cmd_render_post_prompt(args: argparse.Namespace) -> None:
         .replace("{{REGION}}", topic.get("region", "US"))
         .replace("{{SOURCE_URL}}", topic.get("sourceUrl", ""))
         .replace("{{POLICY_NAME}}", topic.get("policy_name", ""))
-        .replace("{{CATEGORY}}", topic.get("category", "US Policy" if blog == "en" else "민생·생활지원"))
+        .replace("{{CATEGORY}}", topic.get("category", (blog_cfg.get("categories") or ["일반"])[0]))
         .replace("{{MAIN_KEYWORD}}", topic.get("main_keyword", ""))
         .replace("{{SUB_KEYWORDS}}", ", ".join(topic.get("sub_keywords", [])))
         .replace("{{TARGET_AUDIENCE}}", topic.get("target_audience", ""))
@@ -362,12 +397,12 @@ def cmd_render_post_prompt(args: argparse.Namespace) -> None:
     )
 
     if args.retry_expand:
-        if blog == "en":
+        if lang == "en":
             rendered += (
                 "\n\n## [Revision Instruction]\n"
                 "The previous draft was too short. Expand the Before vs After table commentary, "
-                "eligibility edge cases, step-by-step application guidance, and FAQs so the English Markdown body "
-                "is at least 1,300 words with concrete, verified official details.\n"
+                "eligibility edge cases, concrete calculation examples, step-by-step application guidance, and 5 FAQs so the plain text "
+                "is at least 4,500 characters (1,200+ words) with concrete, verified official details.\n"
             )
         else:
             rendered += (
@@ -548,7 +583,9 @@ def audit_en_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, 
 
 def cmd_process_post(args: argparse.Namespace) -> None:
     settings = load_settings()
-    blog = getattr(args, "blog", "ko") or "ko"
+    blog_cfg = resolve_blog_config(settings, getattr(args, "blog", None))
+    blog_id = blog_cfg["id"]
+    lang = blog_cfg.get("lang", "ko")
     raw_post = unwrap_json_payload(Path(args.post_json).read_text(encoding="utf-8"))
     topic = load_json(Path(args.topic_json), {}) if args.topic_json else {}
 
@@ -556,15 +593,13 @@ def cmd_process_post(args: argparse.Namespace) -> None:
     date_str = args.date or now.strftime("%Y-%m-%d")
     slug_src = topic.get("slug") or raw_post.get("main_keyword") or raw_post.get("title", "post")
     slug = make_slug(slug_src)
-    prefix = "en-" if blog == "en" else ""
+    prefix = "" if blog_id == "smartinfo-desk" else f"{blog_id}-"
     post_id = args.post_id or f"{date_str}-{prefix}{slug}"
 
-    # 중복 ID 방지
     if not args.overwrite and (POSTS_DIR / f"{post_id}.json").exists():
         suffix = now.strftime("%H%M%S")
         post_id = f"{post_id}-{suffix}"
 
-    # 태그 정규화 (# 제거, 중복 제거, 최대 10개)
     cleaned_tags: list[str] = []
     seen = set()
     for t in raw_post.get("tags", []):
@@ -574,85 +609,57 @@ def cmd_process_post(args: argparse.Namespace) -> None:
             cleaned_tags.append(norm)
     cleaned_tags = cleaned_tags[:10]
 
-    if blog == "en":
-        html_with_ads = inject_adsense(raw_post["html_body"], settings)
-        audit = audit_en_post(raw_post, html_with_ads, settings)
-        html_b64 = base64.b64encode(html_with_ads.encode("utf-8")).decode("ascii")
-        source_url = raw_post.get("sourceUrl") or topic.get("sourceUrl") or ""
-        ko_summary = raw_post.get("koSummary") or {
-            "bullets": [],
-            "beforeAfter": "",
-            "factCheckNotes": "",
-        }
-        post_record = {
-            "id": post_id,
-            "blog": "en",
-            "lang": "en",
-            "region": raw_post.get("region") or topic.get("region") or "US",
-            "created_at": now.isoformat(timespec="seconds"),
-            "date": date_str,
-            "policy_name": topic.get("policy_name") or raw_post.get("main_keyword") or raw_post.get("title"),
-            "category": raw_post.get("category") or topic.get("category") or "US Policy",
-            "title": raw_post["title"].strip(),
-            "alt_titles": [t.strip() for t in raw_post.get("alt_titles", []) if str(t).strip()],
-            "meta_description": raw_post.get("meta_description", "").strip(),
-            "main_keyword": raw_post.get("main_keyword", "").strip(),
-            "sub_keywords": raw_post.get("sub_keywords", []),
-            "tags": cleaned_tags,
-            "tags_csv": ", ".join(cleaned_tags),
-            "sourceUrl": source_url,
-            "official_sources": raw_post.get("official_sources") or topic.get("official_sources", []),
-            "koSummary": ko_summary,
-            "summary_bullets": ko_summary.get("bullets", [])[:5],
-            "why_trending": topic.get("why_trending", ""),
-            "target_audience": topic.get("target_audience", ""),
-            "model": args.model or settings.get("generation", {}).get("agy_model") or "agy 기본 모델",
-            "audit": audit,
-            "html_b64": html_b64,
-        }
-    else:
-        html_with_ads = inject_adsense(raw_post["html_body"], settings)
-        audit = audit_post(raw_post, html_with_ads, settings)
-        html_b64 = base64.b64encode(html_with_ads.encode("utf-8")).decode("ascii")
-        post_record = {
-            "id": post_id,
-            "blog": "ko",
-            "lang": "ko",
-            "created_at": now.isoformat(timespec="seconds"),
-            "date": date_str,
-            "policy_name": topic.get("policy_name") or raw_post.get("main_keyword") or raw_post.get("title"),
-            "category": raw_post.get("category") or topic.get("category") or "민생·생활지원",
-            "title": raw_post["title"].strip(),
-            "alt_titles": [t.strip() for t in raw_post.get("alt_titles", []) if str(t).strip()],
-            "meta_description": raw_post.get("meta_description", "").strip(),
-            "main_keyword": raw_post.get("main_keyword", "").strip(),
-            "sub_keywords": raw_post.get("sub_keywords", []),
-            "tags": cleaned_tags,
-            "tags_csv": ", ".join(cleaned_tags),
-            "summary_bullets": raw_post.get("summary_bullets", []),
-            "official_sources": raw_post.get("official_sources") or topic.get("official_sources", []),
-            "why_trending": topic.get("why_trending", ""),
-            "target_audience": topic.get("target_audience", ""),
-            "model": args.model or settings.get("generation", {}).get("agy_model") or "agy 기본 모델",
-            "audit": audit,
-            "html_b64": html_b64,
-        }
+    html_with_ads = inject_adsense(raw_post["html_body"], settings)
+    audit = audit_en_post(raw_post, html_with_ads, settings) if lang == "en" else audit_post(raw_post, html_with_ads, settings)
+    html_b64 = base64.b64encode(html_with_ads.encode("utf-8")).decode("ascii")
+
+    ko_summary = raw_post.get("koSummary") if lang == "en" else None
+    summary_bullets = (ko_summary.get("bullets", [])[:5] if isinstance(ko_summary, dict) else []) or raw_post.get("summary_bullets", [])
+
+    post_record = {
+        "id": post_id,
+        "blog": blog_id,
+        "blog_title": blog_cfg.get("title", blog_id),
+        "lang": lang,
+        "region": raw_post.get("region") or topic.get("region") or ("KR" if lang == "ko" else "GLOBAL"),
+        "created_at": now.isoformat(timespec="seconds"),
+        "date": date_str,
+        "policy_name": topic.get("policy_name") or raw_post.get("main_keyword") or raw_post.get("title"),
+        "category": raw_post.get("category") or topic.get("category") or (blog_cfg.get("categories") or ["일반"])[0],
+        "title": raw_post["title"].strip(),
+        "alt_titles": [t.strip() for t in raw_post.get("alt_titles", []) if str(t).strip()],
+        "meta_description": raw_post.get("meta_description", "").strip(),
+        "main_keyword": raw_post.get("main_keyword", "").strip(),
+        "sub_keywords": raw_post.get("sub_keywords", []),
+        "tags": cleaned_tags,
+        "tags_csv": ", ".join(cleaned_tags),
+        "sourceUrl": raw_post.get("sourceUrl") or topic.get("sourceUrl") or "",
+        "official_sources": raw_post.get("official_sources") or topic.get("official_sources", []),
+        "summary_bullets": summary_bullets,
+        "why_trending": topic.get("why_trending", ""),
+        "target_audience": topic.get("target_audience", ""),
+        "model": args.model or settings.get("generation", {}).get("agy_model") or "agy 기본 모델",
+        "audit": audit,
+        "html_b64": html_b64,
+    }
+    if ko_summary:
+        post_record["koSummary"] = ko_summary
 
     if args.check_only:
-        print(json.dumps({"post_id": post_id, "blog": blog, "audit": audit}, ensure_ascii=False, indent=2))
+        print(json.dumps({"post_id": post_id, "blog": blog_id, "audit": audit}, ensure_ascii=False, indent=2))
         if not audit["meets_length_target"]:
             sys.exit(2)
         return
 
     save_json(POSTS_DIR / f"{post_id}.json", post_record)
 
-    # 1) posts-index.json 갱신
     index_data = load_json(INDEX_PATH, {"updated_at": "", "total_posts": 0, "posts": []})
     index_entry = {
         "id": post_id,
-        "blog": blog,
-        "lang": blog,
-        "region": post_record.get("region", "KR"),
+        "blog": blog_id,
+        "blog_title": blog_cfg.get("title", blog_id),
+        "lang": lang,
+        "region": post_record["region"],
         "created_at": post_record["created_at"],
         "date": post_record["date"],
         "policy_name": post_record["policy_name"],
@@ -660,8 +667,8 @@ def cmd_process_post(args: argparse.Namespace) -> None:
         "title": post_record["title"],
         "main_keyword": post_record["main_keyword"],
         "tags": post_record["tags"],
-        "sourceUrl": post_record.get("sourceUrl", ""),
-        "summary_bullets": post_record["summary_bullets"][:3],
+        "sourceUrl": post_record["sourceUrl"],
+        "summary_bullets": summary_bullets[:3],
         "word_count": audit.get("word_count", 0),
         "char_count_total": audit["char_count_total"],
         "char_count_no_space": audit["char_count_no_space"],
@@ -675,22 +682,23 @@ def cmd_process_post(args: argparse.Namespace) -> None:
     posts_list = [p for p in index_data.get("posts", []) if p.get("id") != post_id]
     posts_list.insert(0, index_entry)
     posts_list.sort(key=lambda x: (x.get("date", ""), x.get("created_at", "")), reverse=True)
-    index_data = {
-        "updated_at": now.isoformat(timespec="seconds"),
-        "total_posts": len(posts_list),
-        "posts": posts_list,
-    }
-    save_json(INDEX_PATH, index_data)
+    save_json(
+        INDEX_PATH,
+        {
+            "updated_at": now.isoformat(timespec="seconds"),
+            "total_posts": len(posts_list),
+            "posts": posts_list,
+        },
+    )
 
-    # 2) topics-history.json 갱신 (중복 주제 방지용)
     history = load_json(HISTORY_PATH, {"updated_at": "", "topics": []})
     hist_list = [h for h in history.get("topics", []) if h.get("post_id") != post_id]
     hist_list.insert(
         0,
         {
             "post_id": post_id,
-            "blog": blog,
-            "lang": blog,
+            "blog": blog_id,
+            "lang": lang,
             "date": date_str,
             "policy_name": post_record["policy_name"],
             "main_keyword": post_record["main_keyword"],
@@ -709,7 +717,7 @@ def cmd_process_post(args: argparse.Namespace) -> None:
         json.dumps(
             {
                 "post_id": post_id,
-                "blog": blog,
+                "blog": blog_id,
                 "char_count_total": audit["char_count_total"],
                 "word_count": audit.get("word_count", 0),
                 "seo_score": audit["seo_score"],
@@ -856,12 +864,12 @@ def main() -> None:
 
     p_tp = sub.add_parser("render-topic-prompt")
     p_tp.add_argument("--count", type=int, default=None)
-    p_tp.add_argument("--blog", choices=["ko", "en"], default="ko")
+    p_tp.add_argument("--blog", default="smartinfo-desk")
     p_tp.set_defaults(func=cmd_render_topic_prompt)
 
     p_pp = sub.add_parser("render-post-prompt")
     p_pp.add_argument("--topic-json", required=True)
-    p_pp.add_argument("--blog", choices=["ko", "en"], default="ko")
+    p_pp.add_argument("--blog", default="smartinfo-desk")
     p_pp.add_argument("--retry-expand", action="store_true")
     p_pp.set_defaults(func=cmd_render_post_prompt)
 
@@ -873,7 +881,7 @@ def main() -> None:
     p_proc = sub.add_parser("process-post")
     p_proc.add_argument("--post-json", required=True)
     p_proc.add_argument("--topic-json", default="")
-    p_proc.add_argument("--blog", choices=["ko", "en"], default="ko")
+    p_proc.add_argument("--blog", default="smartinfo-desk")
     p_proc.add_argument("--date", default="")
     p_proc.add_argument("--post-id", default="")
     p_proc.add_argument("--model", default="")
@@ -883,7 +891,7 @@ def main() -> None:
 
     p_run = sub.add_parser("record-run")
     p_run.add_argument("--run-id", default="")
-    p_run.add_argument("--blog", choices=["ko", "en"], default="ko")
+    p_run.add_argument("--blog", default="smartinfo-desk")
     p_run.add_argument("--started-at", default="")
     p_run.add_argument("--duration-sec", type=int, default=0)
     p_run.add_argument("--trigger", default="cron")
