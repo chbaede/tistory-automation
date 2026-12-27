@@ -21,7 +21,7 @@ if [[ -f "$HOME/.tistory-automation.env" ]]; then
   source "$HOME/.tistory-automation.env"
 fi
 
-REPO_URL="${REPO_URL:-https://github.com/chbaede/tistory-automation.git}"
+REPO_URL="${REPO_URL:-git@github.com:chbaede/tistory-automation.git}"
 BRANCH="${BRANCH:-main}"
 TRIGGER_SOURCE="${TRIGGER_SOURCE:-cron}"
 CLEANUP_WORKDIR="${CLEANUP_WORKDIR:-true}"
