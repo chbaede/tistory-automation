@@ -14,7 +14,7 @@
     "sourceUrl",
     "official_sources",
     "koSummary",
-    "markdown_body"
+    "html_body"
   ],
   "additionalProperties": false,
   "properties": {
@@ -81,9 +81,9 @@
         "factCheckNotes": { "type": "string" }
       }
     },
-    "markdown_body": {
+    "html_body": {
       "type": "string",
-      "description": "Pure English Markdown article following TL;DR -> Before vs After table -> Eligibility -> Key Dates & How to Apply -> FAQ -> Official Source & Last Updated"
+      "description": "Ready-to-paste Tistory English HTML with inline styles and exact AdSense markers: <!-- AD_SLOT_DISPLAY_1 -->, <!-- AD_SLOT_DISPLAY_2 -->, <!-- AD_SLOT_MULTIPLEX -->"
     }
   }
 }

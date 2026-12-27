@@ -429,18 +429,25 @@ def cmd_extract_json(args: argparse.Namespace) -> None:
         sys.stdout.write(out + "\n")
 
 
-def audit_en_post(post: dict[str, Any], md_body: str) -> dict[str, Any]:
-    words = re.findall(r"\b\w+\b", md_body)
+def audit_en_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, Any]) -> dict[str, Any]:
+    plain_text = extract_plain_text(html_with_ads)
+    words = re.findall(r"\b\w+\b", plain_text)
     word_count = len(words)
-    char_total = len(md_body.strip())
-    char_no_space = len(re.sub(r"\s+", "", md_body))
+    char_total = len(plain_text)
+    char_no_space = len(re.sub(r"\s+", "", plain_text))
 
-    h2_count = len(re.findall(r"^##\s+", md_body, flags=re.MULTILINE))
-    has_tldr = bool(re.search(r"TL;DR", md_body, flags=re.IGNORECASE))
-    has_table = bool(re.search(r"^\|.+\|\s*$", md_body, flags=re.MULTILINE))
-    has_eligibility = bool(re.search(r"eligib|who qualifies", md_body, flags=re.IGNORECASE))
-    has_dates = bool(re.search(r"key dates|how to apply|deadline", md_body, flags=re.IGNORECASE))
-    has_last_updated = bool(re.search(r"last updated", md_body, flags=re.IGNORECASE))
+    h2_count = len(re.findall(r"<h2\b", html_with_ads, flags=re.IGNORECASE))
+    has_tldr = bool(re.search(r"TL;DR", plain_text, flags=re.IGNORECASE))
+    has_table = bool(re.search(r"<table\b", html_with_ads, flags=re.IGNORECASE))
+    has_eligibility = bool(re.search(r"eligib|who qualifies", plain_text, flags=re.IGNORECASE))
+    has_dates = bool(re.search(r"key dates|how to apply|deadline", plain_text, flags=re.IGNORECASE))
+    has_last_updated = bool(re.search(r"last updated", plain_text, flags=re.IGNORECASE))
+
+    ad_cfg = settings.get("adsense", {})
+    display_slot = ad_cfg.get("display_slot", "9426228178")
+    multiplex_slot = ad_cfg.get("multiplex_slot", "3998220215")
+    display_count = html_with_ads.count(f'data-ad-slot="{display_slot}"')
+    multiplex_count = html_with_ads.count(f'data-ad-slot="{multiplex_slot}"')
 
     source_url = post.get("sourceUrl", "")
     has_source_url = bool(source_url.startswith("http"))
@@ -463,28 +470,35 @@ def audit_en_post(post: dict[str, Any], md_body: str) -> dict[str, Any]:
             "label": "필수 구조 (TL;DR · Before/After 표 · 자격 · 신청일정)",
             "passed": has_tldr and has_table and has_eligibility and has_dates,
             "detail": f"TL;DR {'O' if has_tldr else 'X'} · 비교표 {'O' if has_table else 'X'} · 자격 {'O' if has_eligibility else 'X'} · 일정/신청 {'O' if has_dates else 'X'}",
-            "weight": 25,
+            "weight": 20,
+        },
+        {
+            "id": "adsense",
+            "label": "구글 애드센스 코드 삽입 (디스플레이 2 · 멀티플렉스 1)",
+            "passed": display_count >= 2 and multiplex_count == 1,
+            "detail": f"디스플레이 {display_count}개 · 멀티플렉스 {multiplex_count}개",
+            "weight": 20,
         },
         {
             "id": "source",
             "label": "공식 1차 출처 URL & Last Updated 명시",
             "passed": has_source_url and has_last_updated,
             "detail": f"공식 URL {'포함' if has_source_url else '누락'} · Last Updated {'포함' if has_last_updated else '누락'}",
-            "weight": 20,
+            "weight": 15,
         },
         {
             "id": "ko_summary",
             "label": "검수용 한글 요약(koSummary) 생성",
             "passed": has_ko_summary,
             "detail": f"한글 요약 {len(ko_summary.get('bullets', []))}줄 포함",
-            "weight": 15,
+            "weight": 10,
         },
         {
             "id": "seo_meta",
             "label": "영문 SEO 제목 · 태그 · 메타 설명",
-            "passed": 25 <= len(title) <= 80 and len(tags) >= 8 and h2_count >= 4,
+            "passed": 25 <= len(title) <= 85 and len(tags) >= 8 and h2_count >= 4,
             "detail": f"제목 {len(title)}자 · 태그 {len(tags)}개 · H2 {h2_count}개",
-            "weight": 20,
+            "weight": 15,
         },
     ]
 
@@ -501,6 +515,8 @@ def audit_en_post(post: dict[str, Any], md_body: str) -> dict[str, Any]:
         "h2_count": h2_count,
         "has_table": has_table,
         "has_official_links": has_source_url,
+        "ads_display_count": display_count,
+        "ads_multiplex_count": multiplex_count,
         "meets_length_target": word_count >= 1000,
         "checks": checks,
     }
@@ -535,9 +551,9 @@ def cmd_process_post(args: argparse.Namespace) -> None:
     cleaned_tags = cleaned_tags[:10]
 
     if blog == "en":
-        md_body = str(raw_post.get("markdown_body", "")).strip()
-        audit = audit_en_post(raw_post, md_body)
-        md_b64 = base64.b64encode(md_body.encode("utf-8")).decode("ascii")
+        html_with_ads = inject_adsense(raw_post["html_body"], settings)
+        audit = audit_en_post(raw_post, html_with_ads, settings)
+        html_b64 = base64.b64encode(html_with_ads.encode("utf-8")).decode("ascii")
         source_url = raw_post.get("sourceUrl") or topic.get("sourceUrl") or ""
         ko_summary = raw_post.get("koSummary") or {
             "bullets": [],
@@ -568,7 +584,7 @@ def cmd_process_post(args: argparse.Namespace) -> None:
             "target_audience": topic.get("target_audience", ""),
             "model": args.model or settings.get("generation", {}).get("agy_model") or "agy 기본 모델",
             "audit": audit,
-            "markdown_b64": md_b64,
+            "html_b64": html_b64,
         }
     else:
         html_with_ads = inject_adsense(raw_post["html_body"], settings)

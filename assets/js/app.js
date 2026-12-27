@@ -538,14 +538,15 @@ async function selectPost(postId, openMobileDetail = true) {
       const idxEntry = state.postsIndex.find((p) => p.id === postId);
       const dataFile = idxEntry?.data_file || `data/posts/${postId}.json`;
       const fullPost = await fetchJson(dataFile);
-      if (getPostBlog(fullPost) === "en") {
-        fullPost._decodedMarkdown = fullPost.markdown_b64
-          ? decodeBase64Utf8(fullPost.markdown_b64)
-          : fullPost.markdown_body || "";
+      if (fullPost.html_b64) {
+        fullPost._decodedHtml = decodeBase64Utf8(fullPost.html_b64);
+      } else if (fullPost.markdown_b64) {
+        const md = decodeBase64Utf8(fullPost.markdown_b64);
+        fullPost._decodedHtml = `<div class="sid-article" style="white-space:pre-wrap;line-height:1.75;font-size:15px;">${escapeHtml(md)}</div>`;
       } else {
-        fullPost._decodedHtml = decodeBase64Utf8(fullPost.html_b64 || "");
-        fullPost._cleanHtml = stripAdsFromHtml(fullPost._decodedHtml);
+        fullPost._decodedHtml = "";
       }
+      fullPost._cleanHtml = stripAdsFromHtml(fullPost._decodedHtml);
       state.postCache.set(postId, fullPost);
     } catch (err) {
       contentEl.innerHTML = `<div class="detail-empty"><p>글을 불러오지 못했습니다: ${escapeHtml(err.message)}</p></div>`;
@@ -556,26 +557,25 @@ async function selectPost(postId, openMobileDetail = true) {
   renderPostDetail(state.postCache.get(postId));
 }
 
-function buildFinalEnglishMarkdown(post) {
-  const baseMd = (post._decodedMarkdown || "").trim();
+function buildFinalEnglishHtml(post, includeAds = true) {
+  let html = includeAds ? post._decodedHtml || "" : post._cleanHtml || "";
   const insight = (state.insightMap[post.id] || "").trim();
-  const parts = [baseMd];
 
   if (insight) {
-    parts.push(`## Editor's Note & Practical Takeaway\n\n${insight}`);
+    const insightBlock = `\n<div style="background: #f0f9ff; border-left: 4px solid #0284c7; padding: 16px 18px; border-radius: 0 8px 8px 0; margin: 24px 0;">\n  <p style="margin: 0 0 6px; font-weight: 700; color: #0c4a6e;">Editor's Note &amp; Practical Takeaway</p>\n  <p style="margin: 0; color: #1e293b;">${escapeHtml(insight).replace(/\n/g, "<br/>")}</p>\n</div>\n`;
+    const multiIdx = html.indexOf('<div class="sid-ad-slot sid-ad-multiplex"');
+    if (multiIdx !== -1) {
+      html = html.slice(0, multiIdx) + insightBlock + html.slice(multiIdx);
+    } else {
+      const lastDiv = html.lastIndexOf("</div>");
+      if (lastDiv !== -1) {
+        html = html.slice(0, lastDiv) + insightBlock + html.slice(lastDiv);
+      } else {
+        html += insightBlock;
+      }
+    }
   }
-
-  // 공식 1차 출처 링크가 본문에 누락되어 있으면 자동 부착
-  const sources = post.official_sources || [];
-  const primaryUrl = post.sourceUrl || sources[0]?.url || "";
-  if (primaryUrl && !baseMd.includes(primaryUrl)) {
-    const srcLines = sources.length
-      ? sources.map((s) => `- [${s.name}](${s.url})`).join("\n")
-      : `- [Official Primary Source](${primaryUrl})`;
-    parts.push(`## Official Sources\n\n${srcLines}`);
-  }
-
-  return parts.join("\n\n").trim();
+  return html.trim();
 }
 
 function buildKoSummaryHtml(post) {
@@ -617,8 +617,8 @@ function renderPostDetail(post) {
   }
 
   // 탭 상태 보정
-  if (blog === "en" && !["en_md", "ko_summary", "both", "seo", "meta"].includes(state.activePostTab)) {
-    state.activePostTab = "en_md";
+  if (blog === "en" && !["preview", "ko_summary", "both", "html", "seo", "meta"].includes(state.activePostTab)) {
+    state.activePostTab = "preview";
   } else if (blog === "ko" && !["preview", "html", "seo", "meta"].includes(state.activePostTab)) {
     state.activePostTab = "preview";
   }
@@ -644,7 +644,7 @@ function renderPostDetail(post) {
         <div class="copy-action-bar">
           <button type="button" class="btn-secondary" id="act-copy-title">1. 제목 복사</button>
           <button type="button" class="btn-secondary" id="act-copy-tags">2. 태그 복사</button>
-          <button type="button" class="btn-primary" id="act-copy-en-md">3. 최종 마크다운 전체 복사</button>
+          <button type="button" class="btn-primary" id="act-copy-en-html">3. HTML 복사 (광고 포함)</button>
           <span class="spacer"></span>
           <button type="button" class="btn-success-toggle ${done ? "is-done" : ""}" id="act-toggle-done">
             ${done ? "✓ 발행 완료됨" : "발행 완료 표시"}
@@ -655,15 +655,16 @@ function renderPostDetail(post) {
         ${buildKoSummaryHtml(post)}
 
         <div class="insight-box">
-          <label for="en-insight-input">영문 인사이트 추가 (선택 · 「최종 마크다운 전체 복사」 시 영문 본문 하단에 자동 포함)</label>
+          <label for="en-insight-input">영문 인사이트 추가 (선택 · 「HTML 복사」 시 영문 본문 하단에 콜아웃 박스로 자동 포함)</label>
           <textarea id="en-insight-input" class="insight-textarea" placeholder="Optional: Add your own English insight or practical tip before copying...">${escapeHtml(savedInsight)}</textarea>
         </div>
       </div>
 
       <div class="subtab-bar" id="post-subtabs">
-        <button type="button" class="subtab ${state.activePostTab === "en_md" ? "active" : ""}" data-tab="en_md">English Markdown (복사용)</button>
+        <button type="button" class="subtab ${state.activePostTab === "preview" ? "active" : ""}" data-tab="preview">실제 화면 미리보기</button>
         <button type="button" class="subtab ${state.activePostTab === "ko_summary" ? "active" : ""}" data-tab="ko_summary">한글 요약</button>
         <button type="button" class="subtab ${state.activePostTab === "both" ? "active" : ""}" data-tab="both">함께 보기</button>
+        <button type="button" class="subtab ${state.activePostTab === "html" ? "active" : ""}" data-tab="html">HTML 코드</button>
         <button type="button" class="subtab ${state.activePostTab === "seo" ? "active" : ""}" data-tab="seo">SEO · 품질 점검</button>
         <button type="button" class="subtab ${state.activePostTab === "meta" ? "active" : ""}" data-tab="meta">제목 · 태그 · 출처</button>
       </div>
@@ -673,7 +674,7 @@ function renderPostDetail(post) {
 
     document.getElementById("en-insight-input")?.addEventListener("input", (e) => {
       saveInsight(post.id, e.target.value);
-      if (state.activePostTab === "en_md" || state.activePostTab === "both") {
+      if (["preview", "both", "html"].includes(state.activePostTab)) {
         renderPostTabPanel(post);
       }
     });
@@ -683,10 +684,10 @@ function renderPostDetail(post) {
     document.getElementById("act-copy-tags").addEventListener("click", () => {
       copyText(post.tags_csv || (post.tags || []).join(", "), `추천 태그 ${(post.tags || []).length}개를 복사했습니다.`);
     });
-    document.getElementById("act-copy-en-md").addEventListener("click", () => {
+    document.getElementById("act-copy-en-html").addEventListener("click", () => {
       copyText(
-        buildFinalEnglishMarkdown(post),
-        "순수 영문 마크다운 + 인사이트 + 공식 출처를 복사했습니다."
+        buildFinalEnglishHtml(post, true),
+        "애드센스 포함 영문 전체 HTML을 복사했습니다. 티스토리 HTML 모드에 붙여넣으세요."
       );
     });
     document.getElementById("act-toggle-done").addEventListener("click", () => {
@@ -758,21 +759,9 @@ function renderPostDetail(post) {
 function renderPostTabPanel(post) {
   const panel = document.getElementById("post-tab-panel");
   if (!panel) return;
-
-  if (state.activePostTab === "en_md") {
-    const finalMd = buildFinalEnglishMarkdown(post);
-    panel.innerHTML = `
-      <div class="code-toolbar">
-        <span class="meta-pill">순수 영어 마크다운 + (영문 인사이트) + 공식 1차 출처만 포함됩니다.</span>
-        <button type="button" class="btn-primary" id="btn-copy-en-md-2">최종 마크다운 전체 복사</button>
-      </div>
-      <pre class="code-view">${escapeHtml(finalMd)}</pre>
-    `;
-    document.getElementById("btn-copy-en-md-2")?.addEventListener("click", () => {
-      copyText(finalMd, "순수 영문 마크다운 + 인사이트 + 공식 출처를 복사했습니다.");
-    });
-    return;
-  }
+  const isEn = getPostBlog(post) === "en";
+  const fullHtml = isEn ? buildFinalEnglishHtml(post, true) : post._decodedHtml;
+  const cleanHtml = isEn ? buildFinalEnglishHtml(post, false) : post._cleanHtml;
 
   if (state.activePostTab === "ko_summary") {
     panel.innerHTML = buildKoSummaryHtml(post);
@@ -780,27 +769,18 @@ function renderPostTabPanel(post) {
   }
 
   if (state.activePostTab === "both") {
-    const finalMd = buildFinalEnglishMarkdown(post);
+    const safePreview = buildPreviewHtml(fullHtml);
     panel.innerHTML = `
       <div class="split-view">
-        <div>
-          <div class="code-toolbar">
-            <span class="meta-pill">English Markdown (복사용)</span>
-            <button type="button" class="btn-primary" id="btn-copy-en-md-split">최종 마크다운 복사</button>
-          </div>
-          <pre class="code-view">${escapeHtml(finalMd)}</pre>
-        </div>
+        <div class="preview-frame">${safePreview}</div>
         <div>${buildKoSummaryHtml(post)}</div>
       </div>
     `;
-    document.getElementById("btn-copy-en-md-split")?.addEventListener("click", () => {
-      copyText(finalMd, "순수 영문 마크다운 + 인사이트 + 공식 출처를 복사했습니다.");
-    });
     return;
   }
 
   if (state.activePostTab === "preview") {
-    const safePreview = buildPreviewHtml(post._decodedHtml);
+    const safePreview = buildPreviewHtml(fullHtml);
     panel.innerHTML = `<div class="preview-frame">${safePreview}</div>`;
     return;
   }
@@ -814,13 +794,13 @@ function renderPostTabPanel(post) {
           <button type="button" class="btn-primary" id="btn-copy-full-html-2">광고 포함 전체 HTML 복사</button>
         </div>
       </div>
-      <pre class="code-view">${escapeHtml(post._decodedHtml)}</pre>
+      <pre class="code-view">${escapeHtml(fullHtml)}</pre>
     `;
     document.getElementById("btn-copy-clean-html").addEventListener("click", () => {
-      copyText(post._cleanHtml, "광고를 제외한 순수 HTML을 복사했습니다.");
+      copyText(cleanHtml, "광고를 제외한 순수 HTML을 복사했습니다.");
     });
     document.getElementById("btn-copy-full-html-2").addEventListener("click", () => {
-      copyText(post._decodedHtml, "애드센스 포함 전체 HTML을 복사했습니다.");
+      copyText(fullHtml, "애드센스 포함 전체 HTML을 복사했습니다.");
     });
     return;
   }
