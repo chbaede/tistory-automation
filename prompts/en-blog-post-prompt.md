@@ -51,10 +51,14 @@ Wrap the entire article in a single container so it renders cleanly on any Tisto
 - `<p>`: `style="margin: 0 0 16px;"`
 - `<table>`: `style="width: 100%; border-collapse: collapse; margin: 0; font-size: 15px; min-width: 500px;"`
 
-### Writing & SEO Quality Standards
-- **Length**: 1,200–1,900 plain English words (excluding HTML tags and ad scripts).
-- **Tone**: Clear, practical, human editorial voice.
-- **Titles & Tags**: `title` (45–68 chars, main keyword up front), `alt_titles` (2–3), `tags` (8–10, no `#`).
+### Writing & SEO Quality Standards (Matching Korean Blog High-Depth Standard)
+- **Length (Strict Minimum)**: At least **4,500+ plain-text characters (target 6,500–9,500 characters / 1,200–1,800+ English words)** excluding HTML tags and AdSense scripts. Never pad with fluff — fill with concrete dollar/pound/euro calculation examples (e.g., single filer vs. household, salary threshold math), edge cases, document checklists, step-by-step official portal walkthroughs, and 5 thorough FAQs.
+- **Human-Like Editorial Tone**: Clear, practical, natural journalistic prose with short scannable paragraphs (2–3 sentences). No fabricated personal stories.
+- **Banned AI Clichés**: Never use *"In conclusion"*, *"To summarize"*, *"It is important to note"*, *"Delve into"*, *"Navigating the landscape"*, *"A wide range of benefits"*, *"In this article, we explored"*.
+- **Google AdSense Integration & Policy Compliance**:
+  - The post-processor automatically replaces the 3 markers with the exact Google AdSense units (`ca-pub-6854824605420161`: Display slot `9426228178` x2 + bottom Multiplex slot `3998220215` x1) — identical to the Korean blog.
+  - Never disguise ads as buttons/menus or write click-inducing copy (*"click the ad below"*, *"check the banner"*).
+- **Titles & Tags**: `title` (45–68 chars, year + main keyword up front), `alt_titles` (2–3), `tags` (8–10, no `#`).
 
 ---
 

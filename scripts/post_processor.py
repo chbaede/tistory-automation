@@ -429,12 +429,30 @@ def cmd_extract_json(args: argparse.Namespace) -> None:
         sys.stdout.write(out + "\n")
 
 
+EN_AI_CLICHE_PHRASES = [
+    "in conclusion",
+    "delve into",
+    "navigating the landscape",
+    "it is important to note that",
+    "in this article, we explored",
+]
+
+EN_ADSENSE_VIOLATION_PHRASES = [
+    "click the ad",
+    "click the banner",
+    "click on the ads",
+    "support us by clicking",
+]
+
+
 def audit_en_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, Any]) -> dict[str, Any]:
     plain_text = extract_plain_text(html_with_ads)
+    plain_lower = plain_text.lower()
     words = re.findall(r"\b\w+\b", plain_text)
     word_count = len(words)
     char_total = len(plain_text)
     char_no_space = len(re.sub(r"\s+", "", plain_text))
+    min_chars = int(settings.get("generation", {}).get("min_chars_total", 4000))
 
     h2_count = len(re.findall(r"<h2\b", html_with_ads, flags=re.IGNORECASE))
     has_tldr = bool(re.search(r"TL;DR", plain_text, flags=re.IGNORECASE))
@@ -449,6 +467,9 @@ def audit_en_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, 
     display_count = html_with_ads.count(f'data-ad-slot="{display_slot}"')
     multiplex_count = html_with_ads.count(f'data-ad-slot="{multiplex_slot}"')
 
+    cliches_found = [p for p in EN_AI_CLICHE_PHRASES if p in plain_lower]
+    policy_flags = [p for p in EN_ADSENSE_VIOLATION_PHRASES if p in plain_lower]
+
     source_url = post.get("sourceUrl", "")
     has_source_url = bool(source_url.startswith("http"))
     ko_summary = post.get("koSummary") or {}
@@ -457,12 +478,13 @@ def audit_en_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, 
     title = post.get("title", "")
     tags = post.get("tags", [])
 
+    meets_len = char_total >= min_chars and word_count >= 1000
     checks = [
         {
             "id": "length",
-            "label": "영문 본문 분량 (1,000단어 이상)",
-            "passed": word_count >= 1000,
-            "detail": f"{word_count:,} words ({char_total:,}자)",
+            "label": f"영문 본문 분량 ({min_chars:,}자 & 1,000단어 이상)",
+            "passed": meets_len,
+            "detail": f"{word_count:,} words · 공백 포함 {char_total:,}자",
             "weight": 20,
         },
         {
@@ -474,9 +496,9 @@ def audit_en_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, 
         },
         {
             "id": "adsense",
-            "label": "구글 애드센스 코드 삽입 (디스플레이 2 · 멀티플렉스 1)",
-            "passed": display_count >= 2 and multiplex_count == 1,
-            "detail": f"디스플레이 {display_count}개 · 멀티플렉스 {multiplex_count}개",
+            "label": "구글 애드센스 코드 삽입 및 정책 준수",
+            "passed": display_count >= 2 and multiplex_count == 1 and len(policy_flags) == 0,
+            "detail": f"디스플레이 {display_count}개 · 멀티플렉스 {multiplex_count}개 · 정책 위반 {len(policy_flags)}건",
             "weight": 20,
         },
         {
@@ -495,15 +517,15 @@ def audit_en_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, 
         },
         {
             "id": "seo_meta",
-            "label": "영문 SEO 제목 · 태그 · 메타 설명",
-            "passed": 25 <= len(title) <= 85 and len(tags) >= 8 and h2_count >= 4,
-            "detail": f"제목 {len(title)}자 · 태그 {len(tags)}개 · H2 {h2_count}개",
+            "label": "영문 SEO 제목·태그 및 자연스러운 문체",
+            "passed": 25 <= len(title) <= 85 and len(tags) >= 8 and h2_count >= 4 and len(cliches_found) == 0,
+            "detail": f"제목 {len(title)}자 · 태그 {len(tags)}개 · H2 {h2_count}개 · AI 상투어 {len(cliches_found)}건",
             "weight": 15,
         },
     ]
 
     score = sum(c["weight"] for c in checks if c["passed"])
-    if not checks[0]["passed"] and word_count >= 750:
+    if not checks[0]["passed"] and char_total >= int(min_chars * 0.85):
         score += 10
 
     return {
@@ -517,7 +539,9 @@ def audit_en_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, 
         "has_official_links": has_source_url,
         "ads_display_count": display_count,
         "ads_multiplex_count": multiplex_count,
-        "meets_length_target": word_count >= 1000,
+        "cliches_found": cliches_found,
+        "policy_flags": policy_flags,
+        "meets_length_target": meets_len,
         "checks": checks,
     }
 
