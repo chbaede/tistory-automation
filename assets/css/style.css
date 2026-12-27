@@ -515,6 +515,159 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   word-break: break-word;
 }
 
+/* 블로그 필터 탭 (전체 | 한국어 | 영어) */
+.blog-filter-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 5px;
+  align-self: flex-start;
+}
+
+.blog-tab {
+  border: 0;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.blog-tab:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.blog-tab.active {
+  background: var(--ink-primary);
+  color: #FFFFFF;
+}
+
+.blog-tab-cnt {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(20, 27, 45, 0.08);
+  color: inherit;
+}
+
+.blog-tab.active .blog-tab-cnt {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* 언어 배지 ([KR] / [EN]) */
+.lang-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.lang-badge.ko {
+  background: #E8EEF9;
+  color: #1E40AF;
+}
+
+.lang-badge.en {
+  background: #E6F6F0;
+  color: #065F46;
+}
+
+/* 영어 글 검수용 한글 요약 박스 */
+.ko-review-box {
+  margin-top: 14px;
+  background: #F4F7FF;
+  border: 1px solid #C7D7FE;
+  border-left: 4px solid var(--accent-primary);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  padding: 14px 16px;
+}
+
+.ko-review-title {
+  font-size: 14px;
+  font-weight: 750;
+  color: #1E3A8A;
+  margin: 0 0 8px;
+}
+
+.ko-review-list {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-primary);
+}
+
+.ko-review-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  font-size: 13px;
+}
+
+.ko-review-card {
+  background: #FFFFFF;
+  border: 1px solid #DCE6FA;
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.ko-review-card strong {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+/* 영문 인사이트 입력 박스 */
+.insight-box {
+  margin-top: 12px;
+  background: #FAFBFD;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.insight-box label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  margin-bottom: 6px;
+}
+
+.insight-textarea {
+  width: 100%;
+  min-height: 68px;
+  padding: 9px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+/* 함께 보기 분할 뷰 */
+.split-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  gap: 16px;
+  align-items: start;
+}
+
 .stat-value.small {
   font-size: 13.5px;
   font-weight: 600;
@@ -1488,8 +1641,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
   .guide-grid,
   .settings-grid,
-  .usage-grid {
+  .usage-grid,
+  .ko-review-grid,
+  .split-view {
     grid-template-columns: 1fr;
+  }
+
+  .blog-filter-bar {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .blog-tab {
+    justify-content: center;
+    padding: 7px 6px;
+    font-size: 12.5px;
   }
 
   .run-alert {

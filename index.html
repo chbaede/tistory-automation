@@ -147,6 +147,13 @@
       <!-- 최근 자동 실행 실패/부분성공 경고 배너 -->
       <section class="run-alert" id="run-alert-banner" hidden aria-live="polite"></section>
 
+      <!-- 블로그 필터 탭 (전체 | 한국어 블로그 | 영어 블로그) -->
+      <div class="blog-filter-bar" id="blog-filter-tabs" role="tablist" aria-label="블로그 선택">
+        <button type="button" class="blog-tab active" data-blog="all" role="tab" aria-selected="true">전체 <span class="blog-tab-cnt" id="cnt-blog-all">0</span></button>
+        <button type="button" class="blog-tab" data-blog="ko" role="tab" aria-selected="false">한국어 블로그 <span class="blog-tab-cnt" id="cnt-blog-ko">0</span></button>
+        <button type="button" class="blog-tab" data-blog="en" role="tab" aria-selected="false">영어 블로그 (Policy) <span class="blog-tab-cnt" id="cnt-blog-en">0</span></button>
+      </div>
+
       <!-- [뷰 1] 발행 글 관리 (마스터-디테일 워크벤치) -->
       <section class="view active" id="view-posts">
         <div class="posts-layout" id="posts-layout">
@@ -239,10 +246,12 @@
         </div>
 
         <div class="subtab-bar" id="prompt-tabs">
-          <button type="button" class="subtab active" data-file="prompts/blog-post-prompt.md">글 작성 프롬프트</button>
-          <button type="button" class="subtab" data-file="prompts/topic-discovery-prompt.md">주제 발굴 프롬프트</button>
-          <button type="button" class="subtab" data-file="schemas/post.schema.json">글 출력 스키마</button>
-          <button type="button" class="subtab" data-file="schemas/topics.schema.json">주제 출력 스키마</button>
+          <button type="button" class="subtab active" data-file="prompts/blog-post-prompt.md">한국어 글 작성</button>
+          <button type="button" class="subtab" data-file="prompts/topic-discovery-prompt.md">한국어 주제 발굴</button>
+          <button type="button" class="subtab" data-file="prompts/en-blog-post-prompt.md">영어(Policy) 글 작성</button>
+          <button type="button" class="subtab" data-file="prompts/en-topic-discovery-prompt.md">영어(Policy) 주제 발굴</button>
+          <button type="button" class="subtab" data-file="schemas/post.schema.json">한국어 스키마</button>
+          <button type="button" class="subtab" data-file="schemas/en-post.schema.json">영어 스키마</button>
         </div>
 
         <div class="panel code-panel">
@@ -294,10 +303,11 @@ chmod 600 ~/.tistory-automation.env</pre>
           <article class="panel guide-step">
             <div class="step-num">3단계</div>
             <h3>실행 스크립트 서버 배치 (글은 저장 안 됨)</h3>
-            <p>실행기 스크립트 2개만 서버에 내려받습니다. 실제 실행 시에는 <code>/tmp</code> 임시 폴더에서 생성·암호화·푸시 후 즉시 삭제됩니다.</p>
+            <p>한국어·영어 실행기 스크립트를 서버에 내려받습니다. 실행 시 <code>/tmp</code> 임시 폴더에서 생성·암호화·푸시 후 즉시 삭제됩니다.</p>
             <div class="cmd-box">
               <pre>mkdir -p ~/tistory-automation-runner
 curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-daily.sh -o ~/tistory-automation-runner/run-daily.sh
+curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-daily-en.sh -o ~/tistory-automation-runner/run-daily-en.sh
 curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/install-cron.sh -o ~/tistory-automation-runner/install-cron.sh
 chmod +x ~/tistory-automation-runner/*.sh</pre>
               <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
@@ -306,10 +316,11 @@ chmod +x ~/tistory-automation-runner/*.sh</pre>
 
           <article class="panel guide-step">
             <div class="step-num">4단계</div>
-            <h3>매일 자동 실행 Cron 등록 (독일 시간 06시)</h3>
-            <p>기본값은 독일 시간(<code>Europe/Berlin</code>, CEST/CET 자동 반영) 매일 오전 6시에 3편 생성입니다. <code>--status</code>로 등록 상태를, <code>--uninstall</code>로 해제를 할 수 있습니다.</p>
+            <h3>매일 자동 실행 Cron 등록 (한국어 06시 · 영어 07시)</h3>
+            <p>독일 시간(<code>Europe/Berlin</code>) 기준 한국어 06:00, 영어 정책 07:00에 자동 실행됩니다. <code>--status</code>로 등록 상태를 확인합니다.</p>
             <div class="cmd-box">
               <pre>~/tistory-automation-runner/install-cron.sh --schedule "0 6 * * *"
+~/tistory-automation-runner/install-cron.sh --install-en
 ~/tistory-automation-runner/install-cron.sh --status</pre>
               <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
             </div>
@@ -317,12 +328,13 @@ chmod +x ~/tistory-automation-runner/*.sh</pre>
 
           <article class="panel guide-step">
             <div class="step-num">5단계</div>
-            <h3>푸시 연동 테스트 &amp; 1편 실전 테스트</h3>
-            <p>먼저 <code>--push-test</code>로 토큰 소모 없이 SSH·암호화·쿼터 수집을 5초 만에 확인한 뒤, <code>--test</code>로 실제 글 1편 생성을 시험합니다.</p>
+            <h3>푸시 연동 테스트 &amp; 한국어/영어 1편 실전 테스트</h3>
+            <p><code>--push-test</code>로 5초 연동 점검 후, <code>--test</code>(한국어) / <code>--test-en</code>(영어)으로 1편씩 시험 생성합니다.</p>
             <div class="cmd-box">
               <pre>~/tistory-automation-runner/install-cron.sh --push-test
 ~/tistory-automation-runner/install-cron.sh --test
-tail -n 40 ~/tistory-automation-cron.log</pre>
+~/tistory-automation-runner/install-cron.sh --test-en
+tail -f ~/tistory-automation-en-cron.log</pre>
               <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
             </div>
           </article>
@@ -345,10 +357,11 @@ DASHBOARD_PASSWORD='기존암호' python3 scripts/vault.py decrypt-all
         </div>
 
         <div class="subtab-bar" id="script-tabs">
-          <button type="button" class="subtab active" data-file="scripts/run-daily.sh">run-daily.sh (메인 실행기)</button>
+          <button type="button" class="subtab active" data-file="scripts/run-daily.sh">run-daily.sh (한국어)</button>
+          <button type="button" class="subtab" data-file="scripts/run-daily-en.sh">run-daily-en.sh (영어 Policy)</button>
           <button type="button" class="subtab" data-file="scripts/install-cron.sh">install-cron.sh (Cron 등록)</button>
-          <button type="button" class="subtab" data-file="scripts/post_processor.py">post_processor.py (애드센스·SEO 검증)</button>
-          <button type="button" class="subtab" data-file="scripts/vault.py">vault.py (AES-256 암호화 금고)</button>
+          <button type="button" class="subtab" data-file="scripts/post_processor.py">post_processor.py (후처리·SEO)</button>
+          <button type="button" class="subtab" data-file="scripts/vault.py">vault.py (AES-256 금고)</button>
           <button type="button" class="subtab" data-file="scripts/set-password.sh">set-password.sh (암호 설정)</button>
         </div>
 

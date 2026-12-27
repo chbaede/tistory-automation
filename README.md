@@ -36,13 +36,28 @@ chmod 600 ~/.tistory-automation.env
 # 3. 실행 스크립트 내려받기 (실제 글은 서버에 남지 않음)
 mkdir -p ~/tistory-automation-runner
 curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-daily.sh -o ~/tistory-automation-runner/run-daily.sh
+curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-daily-en.sh -o ~/tistory-automation-runner/run-daily-en.sh
 curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/install-cron.sh -o ~/tistory-automation-runner/install-cron.sh
 chmod +x ~/tistory-automation-runner/*.sh
 
-# 4. 매일 오전 6시(독일 시간 · Europe/Berlin, CEST/CET 자동 반영) Cron 등록
+# 4. 매일 자동 실행 Cron 등록 (한국어 06:00 / 영어 정책 07:00, 독일 시간)
 ~/tistory-automation-runner/install-cron.sh --schedule "0 6 * * *"
+~/tistory-automation-runner/install-cron.sh --install-en
 
-# 5. 푸시 연동 테스트(5초) -> 실제 1편 생성 테스트
+# 5. 푸시 연동 테스트(5초) -> 실제 1편 생성 테스트 (한국어 / 영어)
 ~/tistory-automation-runner/install-cron.sh --push-test
 ~/tistory-automation-runner/install-cron.sh --test
+~/tistory-automation-runner/install-cron.sh --test-en
+```
+
+## Ubuntu `crontab -e` 영어 정책 블로그(매일 오전 7시) 수동 등록 및 로그 확인
+
+```cron
+CRON_TZ=Europe/Berlin
+0 7 * * * TZ=Europe/Berlin PATH=$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin TRIGGER_SOURCE=cron $HOME/tistory-automation-runner/run-daily-en.sh >> $HOME/tistory-automation-en-cron.log 2>&1 # tistory-automation-daily-en
+```
+
+```bash
+# 영어 블로그 자동 실행 로그 실시간 확인
+tail -f ~/tistory-automation-en-cron.log
 ```

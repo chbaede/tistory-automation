@@ -25,6 +25,21 @@
     "post_timeout": "480s",
     "cleanup_server_temp": true
   },
+  "en_blog": {
+    "name": "Global Policy Desk (EN)",
+    "posts_per_day": 2,
+    "cron_schedule": "0 7 * * *",
+    "cron_human": "매일 오전 07:00 (독일 시간 · Europe/Berlin)",
+    "regions": ["US", "UK", "EU"],
+    "categories": [
+      "US Policy",
+      "UK Policy",
+      "EU Policy",
+      "Visa & Immigration",
+      "Tax & Credits",
+      "Green & EV Incentives"
+    ]
+  },
   "categories": [
     "청년·일자리",
     "민생·생활지원",

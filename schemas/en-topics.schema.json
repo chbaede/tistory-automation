@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DailyEnglishPolicyTopics",
+  "type": "object",
+  "required": ["date", "topics"],
+  "additionalProperties": false,
+  "properties": {
+    "date": {
+      "type": "string",
+      "description": "Discovery date (YYYY-MM-DD)"
+    },
+    "topics": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "required": [
+          "slug",
+          "policy_name",
+          "region",
+          "category",
+          "main_keyword",
+          "sub_keywords",
+          "target_audience",
+          "why_trending",
+          "key_facts",
+          "sourceUrl",
+          "official_sources"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slug": { "type": "string" },
+          "policy_name": { "type": "string" },
+          "region": { "type": "string", "enum": ["US", "UK", "EU"] },
+          "category": {
+            "type": "string",
+            "enum": [
+              "US Policy",
+              "UK Policy",
+              "EU Policy",
+              "Visa & Immigration",
+              "Tax & Credits",
+              "Green & EV Incentives"
+            ]
+          },
+          "main_keyword": { "type": "string" },
+          "sub_keywords": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 4,
+            "maxItems": 8
+          },
+          "target_audience": { "type": "string" },
+          "why_trending": { "type": "string" },
+          "key_facts": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 4,
+            "maxItems": 10
+          },
+          "sourceUrl": {
+            "type": "string",
+            "description": "Primary official government URL (.gov, .gov.uk, europa.eu, etc.)"
+          },
+          "official_sources": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "required": ["name", "url"],
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string" },
+                "url": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

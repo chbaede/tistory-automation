@@ -1,6 +1,7 @@
 // 스마트인포 데스크 — 티스토리 복지 정책 자동화 대시보드 (정적 GitHub Pages)
 
 const STORAGE_KEY = "sid_published_posts_v1";
+const INSIGHT_STORAGE_KEY = "sid_en_insights_v1";
 const VAULT_LOCAL_KEY = "sid_vault_pw_v1";
 const VAULT_SESSION_KEY = "sid_vault_pw_session_v1";
 const VAULT_ALG = "PBKDF2-SHA256+AES-256-CBC+HMAC-SHA256";
@@ -19,12 +20,35 @@ const state = {
   postCache: new Map(),
   activeView: "posts",
   activePostTab: "preview",
+  filterBlog: "all",
   filterQuery: "",
   filterCategory: "all",
   filterStatus: "all",
   publishedMap: loadPublishedMap(),
+  insightMap: loadInsightMap(),
   textFileCache: new Map(),
 };
+
+function loadInsightMap() {
+  try {
+    return JSON.parse(localStorage.getItem(INSIGHT_STORAGE_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function saveInsight(postId, text) {
+  state.insightMap[postId] = text;
+  try {
+    localStorage.setItem(INSIGHT_STORAGE_KEY, JSON.stringify(state.insightMap));
+  } catch {
+    // 무시
+  }
+}
+
+function getPostBlog(post) {
+  return post?.blog === "en" || post?.lang === "en" ? "en" : "ko";
+}
 
 function loadPublishedMap() {
   try {
@@ -312,9 +336,18 @@ function populateCategoryFilter() {
   const select = document.getElementById("category-filter");
   if (!select) return;
   const current = select.value;
-  const cats = new Set(state.settings?.categories || []);
+  const cats = new Set();
+  if (state.filterBlog === "all" || state.filterBlog === "ko") {
+    (state.settings?.categories || []).forEach((c) => cats.add(c));
+  }
+  if (state.filterBlog === "all" || state.filterBlog === "en") {
+    (state.settings?.en_blog?.categories || []).forEach((c) => cats.add(c));
+  }
   state.postsIndex.forEach((p) => {
-    if (p.category) cats.add(p.category);
+    const b = getPostBlog(p);
+    if ((state.filterBlog === "all" || state.filterBlog === b) && p.category) {
+      cats.add(p.category);
+    }
   });
 
   select.innerHTML = `<option value="all">전체 카테고리</option>`;
@@ -324,17 +357,30 @@ function populateCategoryFilter() {
     opt.textContent = c;
     select.appendChild(opt);
   });
-  if ([...cats].includes(current)) select.value = current;
+  if ([...cats].includes(current)) {
+    select.value = current;
+  } else {
+    state.filterCategory = "all";
+  }
 }
 
 function renderStats() {
   const total = state.postsIndex.length;
+  const koCount = state.postsIndex.filter((p) => getPostBlog(p) === "ko").length;
+  const enCount = state.postsIndex.filter((p) => getPostBlog(p) === "en").length;
   const publishedCount = state.postsIndex.filter((p) => isPublished(p.id)).length;
   const pendingCount = total - publishedCount;
 
   document.getElementById("stat-total").textContent = `${total}편`;
   document.getElementById("stat-pending").textContent = `${pendingCount}편`;
   document.getElementById("stat-published").textContent = `${publishedCount}편`;
+
+  const elAll = document.getElementById("cnt-blog-all");
+  const elKo = document.getElementById("cnt-blog-ko");
+  const elEn = document.getElementById("cnt-blog-en");
+  if (elAll) elAll.textContent = String(total);
+  if (elKo) elKo.textContent = String(koCount);
+  if (elEn) elEn.textContent = String(enCount);
 
   const badge = document.getElementById("badge-pending");
   if (badge) {
@@ -416,6 +462,8 @@ function renderRunAlertBanner() {
 function getFilteredPosts() {
   const q = state.filterQuery.trim().toLowerCase();
   return state.postsIndex.filter((p) => {
+    const b = getPostBlog(p);
+    if (state.filterBlog !== "all" && b !== state.filterBlog) return false;
     if (state.filterCategory !== "all" && p.category !== state.filterCategory) return false;
     const done = isPublished(p.id);
     if (state.filterStatus === "pending" && done) return false;
@@ -441,17 +489,26 @@ function renderPostList() {
     .map((p) => {
       const done = isPublished(p.id);
       const selected = p.id === state.selectedPostId;
+      const blog = getPostBlog(p);
+      const langBadge = blog === "en" ? `<span class="lang-badge en">[EN]</span>` : `<span class="lang-badge ko">[KR]</span>`;
       const scoreClass = p.seo_score >= 85 ? "seo-chip" : "seo-chip warn";
+      const lenLabel =
+        blog === "en" && p.word_count
+          ? `${Number(p.word_count).toLocaleString("ko-KR")} words`
+          : `${Number(p.char_count_total || 0).toLocaleString("ko-KR")}자`;
       return `
         <button type="button" class="post-item ${selected ? "selected" : ""}" data-post-id="${escapeHtml(p.id)}" role="listitem">
           <div class="post-item-top">
-            <span class="cat-tag">${escapeHtml(p.category || "복지정책")}</span>
+            <div style="display:flex;align-items:center;gap:5px;">
+              ${langBadge}
+              <span class="cat-tag">${escapeHtml(p.category || "복지정책")}</span>
+            </div>
             <span class="status-tag ${done ? "published" : "pending"}">${done ? "발행 완료" : "발행 대기"}</span>
           </div>
           <h3 class="post-item-title">${escapeHtml(p.title)}</h3>
           <div class="post-item-meta">
             <span>${escapeHtml(p.date)}</span>
-            <span>${Number(p.char_count_total || 0).toLocaleString("ko-KR")}자</span>
+            <span>${lenLabel}</span>
             <span class="${scoreClass}">SEO ${p.seo_score ?? "-"}점</span>
           </div>
         </button>
@@ -481,8 +538,14 @@ async function selectPost(postId, openMobileDetail = true) {
       const idxEntry = state.postsIndex.find((p) => p.id === postId);
       const dataFile = idxEntry?.data_file || `data/posts/${postId}.json`;
       const fullPost = await fetchJson(dataFile);
-      fullPost._decodedHtml = decodeBase64Utf8(fullPost.html_b64 || "");
-      fullPost._cleanHtml = stripAdsFromHtml(fullPost._decodedHtml);
+      if (getPostBlog(fullPost) === "en") {
+        fullPost._decodedMarkdown = fullPost.markdown_b64
+          ? decodeBase64Utf8(fullPost.markdown_b64)
+          : fullPost.markdown_body || "";
+      } else {
+        fullPost._decodedHtml = decodeBase64Utf8(fullPost.html_b64 || "");
+        fullPost._cleanHtml = stripAdsFromHtml(fullPost._decodedHtml);
+      }
       state.postCache.set(postId, fullPost);
     } catch (err) {
       contentEl.innerHTML = `<div class="detail-empty"><p>글을 불러오지 못했습니다: ${escapeHtml(err.message)}</p></div>`;
@@ -493,9 +556,59 @@ async function selectPost(postId, openMobileDetail = true) {
   renderPostDetail(state.postCache.get(postId));
 }
 
+function buildFinalEnglishMarkdown(post) {
+  const baseMd = (post._decodedMarkdown || "").trim();
+  const insight = (state.insightMap[post.id] || "").trim();
+  const parts = [baseMd];
+
+  if (insight) {
+    parts.push(`## Editor's Note & Practical Takeaway\n\n${insight}`);
+  }
+
+  // 공식 1차 출처 링크가 본문에 누락되어 있으면 자동 부착
+  const sources = post.official_sources || [];
+  const primaryUrl = post.sourceUrl || sources[0]?.url || "";
+  if (primaryUrl && !baseMd.includes(primaryUrl)) {
+    const srcLines = sources.length
+      ? sources.map((s) => `- [${s.name}](${s.url})`).join("\n")
+      : `- [Official Primary Source](${primaryUrl})`;
+    parts.push(`## Official Sources\n\n${srcLines}`);
+  }
+
+  return parts.join("\n\n").trim();
+}
+
+function buildKoSummaryHtml(post) {
+  const ks = post.koSummary || {};
+  const bullets = Array.isArray(ks.bullets) ? ks.bullets : post.summary_bullets || [];
+  const beforeAfter = ks.beforeAfter || "";
+  const factCheck = ks.factCheckNotes || "";
+  return `
+    <div class="ko-review-box">
+      <div class="ko-review-title">한글 요약 보기 (검수용 · 복사 시 제외됨)</div>
+      ${
+        bullets.length
+          ? `<ul class="ko-review-list">${bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}</ul>`
+          : `<p style="margin:0 0 8px;font-size:13.5px;color:var(--ink-muted);">한글 요약 정보가 없습니다.</p>`
+      }
+      ${
+        beforeAfter || factCheck
+          ? `
+        <div class="ko-review-grid">
+          ${beforeAfter ? `<div class="ko-review-card"><strong>변경 전후 핵심 포인트</strong>${escapeHtml(beforeAfter)}</div>` : ""}
+          ${factCheck ? `<div class="ko-review-card"><strong>팩트체크 주의사항</strong>${escapeHtml(factCheck)}</div>` : ""}
+        </div>
+      `
+          : ""
+      }
+    </div>
+  `;
+}
+
 function renderPostDetail(post) {
   const done = isPublished(post.id);
   const audit = post.audit || {};
+  const blog = getPostBlog(post);
   const writeUrl = state.settings?.blog?.new_post_url || "https://smartinfo-desk.tistory.com/manage/newpost";
 
   const mobStatus = document.getElementById("mobile-detail-status");
@@ -503,55 +616,132 @@ function renderPostDetail(post) {
     mobStatus.innerHTML = `<span class="status-tag ${done ? "published" : "pending"}">${done ? "발행 완료" : "발행 대기"}</span>`;
   }
 
+  // 탭 상태 보정
+  if (blog === "en" && !["en_md", "ko_summary", "both", "seo", "meta"].includes(state.activePostTab)) {
+    state.activePostTab = "en_md";
+  } else if (blog === "ko" && !["preview", "html", "seo", "meta"].includes(state.activePostTab)) {
+    state.activePostTab = "preview";
+  }
+
   const contentEl = document.getElementById("post-detail-content");
   contentEl.className = "";
-  contentEl.innerHTML = `
-    <div class="workbench-header">
-      <div class="workbench-meta-row">
-        <span class="cat-tag">${escapeHtml(post.category)}</span>
-        <span class="status-tag ${done ? "published" : "pending"}">${done ? "발행 완료" : "발행 대기"}</span>
-        <span>작성일 ${escapeHtml(post.date)}</span>
-        <span>본문 ${Number(audit.char_count_total || 0).toLocaleString("ko-KR")}자 (공백 제외 ${Number(audit.char_count_no_space || 0).toLocaleString("ko-KR")}자)</span>
-        <span class="${(audit.seo_score || 0) >= 85 ? "seo-chip" : "seo-chip warn"}">SEO ${audit.seo_score ?? "-"}점</span>
+
+  if (blog === "en") {
+    const savedInsight = state.insightMap[post.id] || "";
+    contentEl.innerHTML = `
+      <div class="workbench-header">
+        <div class="workbench-meta-row">
+          <span class="lang-badge en">[EN]</span>
+          <span class="cat-tag">${escapeHtml(post.region || "GLOBAL")} · ${escapeHtml(post.category)}</span>
+          <span class="status-tag ${done ? "published" : "pending"}">${done ? "발행 완료" : "발행 대기"}</span>
+          <span>작성일 ${escapeHtml(post.date)}</span>
+          <span>${Number(audit.word_count || 0).toLocaleString("ko-KR")} words</span>
+          <span class="${(audit.seo_score || 0) >= 85 ? "seo-chip" : "seo-chip warn"}">SEO ${audit.seo_score ?? "-"}점</span>
+        </div>
+
+        <h2 class="workbench-title">${escapeHtml(post.title)}</h2>
+
+        <div class="copy-action-bar">
+          <button type="button" class="btn-secondary" id="act-copy-title">1. 제목 복사</button>
+          <button type="button" class="btn-secondary" id="act-copy-tags">2. 태그 복사</button>
+          <button type="button" class="btn-primary" id="act-copy-en-md">3. 최종 마크다운 전체 복사</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn-success-toggle ${done ? "is-done" : ""}" id="act-toggle-done">
+            ${done ? "✓ 발행 완료됨" : "발행 완료 표시"}
+          </button>
+          ${post.sourceUrl ? `<a class="btn-ghost" href="${escapeHtml(post.sourceUrl)}" target="_blank" rel="noopener noreferrer">공식 원문</a>` : ""}
+        </div>
+
+        ${buildKoSummaryHtml(post)}
+
+        <div class="insight-box">
+          <label for="en-insight-input">영문 인사이트 추가 (선택 · 「최종 마크다운 전체 복사」 시 영문 본문 하단에 자동 포함)</label>
+          <textarea id="en-insight-input" class="insight-textarea" placeholder="Optional: Add your own English insight or practical tip before copying...">${escapeHtml(savedInsight)}</textarea>
+        </div>
       </div>
 
-      <h2 class="workbench-title">${escapeHtml(post.title)}</h2>
-
-      <div class="copy-action-bar">
-        <button type="button" class="btn-secondary" id="act-copy-title">1. 제목 복사</button>
-        <button type="button" class="btn-secondary" id="act-copy-tags">2. 태그 복사</button>
-        <button type="button" class="btn-primary" id="act-copy-html">3. HTML 복사 (광고 포함)</button>
-        <span class="spacer"></span>
-        <button type="button" class="btn-success-toggle ${done ? "is-done" : ""}" id="act-toggle-done">
-          ${done ? "✓ 발행 완료됨" : "발행 완료 표시"}
-        </button>
-        <a class="btn-ghost" href="${escapeHtml(writeUrl)}" target="_blank" rel="noopener noreferrer">티스토리 글쓰기</a>
+      <div class="subtab-bar" id="post-subtabs">
+        <button type="button" class="subtab ${state.activePostTab === "en_md" ? "active" : ""}" data-tab="en_md">English Markdown (복사용)</button>
+        <button type="button" class="subtab ${state.activePostTab === "ko_summary" ? "active" : ""}" data-tab="ko_summary">한글 요약</button>
+        <button type="button" class="subtab ${state.activePostTab === "both" ? "active" : ""}" data-tab="both">함께 보기</button>
+        <button type="button" class="subtab ${state.activePostTab === "seo" ? "active" : ""}" data-tab="seo">SEO · 품질 점검</button>
+        <button type="button" class="subtab ${state.activePostTab === "meta" ? "active" : ""}" data-tab="meta">제목 · 태그 · 출처</button>
       </div>
-    </div>
 
-    <div class="subtab-bar" id="post-subtabs">
-      <button type="button" class="subtab ${state.activePostTab === "preview" ? "active" : ""}" data-tab="preview">실제 화면 미리보기</button>
-      <button type="button" class="subtab ${state.activePostTab === "html" ? "active" : ""}" data-tab="html">HTML 코드</button>
-      <button type="button" class="subtab ${state.activePostTab === "seo" ? "active" : ""}" data-tab="seo">SEO · 품질 점검</button>
-      <button type="button" class="subtab ${state.activePostTab === "meta" ? "active" : ""}" data-tab="meta">제목 · 태그 · 출처</button>
-    </div>
+      <div class="workbench-body" id="post-tab-panel"></div>
+    `;
 
-    <div class="workbench-body" id="post-tab-panel"></div>
-  `;
+    document.getElementById("en-insight-input")?.addEventListener("input", (e) => {
+      saveInsight(post.id, e.target.value);
+      if (state.activePostTab === "en_md" || state.activePostTab === "both") {
+        renderPostTabPanel(post);
+      }
+    });
+    document.getElementById("act-copy-title").addEventListener("click", () => {
+      copyText(post.title, "영문 제목을 복사했습니다.");
+    });
+    document.getElementById("act-copy-tags").addEventListener("click", () => {
+      copyText(post.tags_csv || (post.tags || []).join(", "), `추천 태그 ${(post.tags || []).length}개를 복사했습니다.`);
+    });
+    document.getElementById("act-copy-en-md").addEventListener("click", () => {
+      copyText(
+        buildFinalEnglishMarkdown(post),
+        "순수 영문 마크다운 + 인사이트 + 공식 출처를 복사했습니다."
+      );
+    });
+    document.getElementById("act-toggle-done").addEventListener("click", () => {
+      togglePublished(post.id);
+    });
+  } else {
+    contentEl.innerHTML = `
+      <div class="workbench-header">
+        <div class="workbench-meta-row">
+          <span class="lang-badge ko">[KR]</span>
+          <span class="cat-tag">${escapeHtml(post.category)}</span>
+          <span class="status-tag ${done ? "published" : "pending"}">${done ? "발행 완료" : "발행 대기"}</span>
+          <span>작성일 ${escapeHtml(post.date)}</span>
+          <span>본문 ${Number(audit.char_count_total || 0).toLocaleString("ko-KR")}자 (공백 제외 ${Number(audit.char_count_no_space || 0).toLocaleString("ko-KR")}자)</span>
+          <span class="${(audit.seo_score || 0) >= 85 ? "seo-chip" : "seo-chip warn"}">SEO ${audit.seo_score ?? "-"}점</span>
+        </div>
 
-  document.getElementById("act-copy-title").addEventListener("click", () => {
-    copyText(post.title, "대표 제목을 복사했습니다.");
-  });
-  document.getElementById("act-copy-tags").addEventListener("click", () => {
-    const csv = post.tags_csv || (post.tags || []).join(", ");
-    copyText(csv, `추천 태그 ${(post.tags || []).length}개를 복사했습니다.`);
-  });
-  document.getElementById("act-copy-html").addEventListener("click", () => {
-    copyText(post._decodedHtml, "애드센스 포함 전체 HTML을 복사했습니다. 티스토리 HTML 모드에 붙여넣으세요.");
-  });
-  document.getElementById("act-toggle-done").addEventListener("click", () => {
-    togglePublished(post.id);
-  });
+        <h2 class="workbench-title">${escapeHtml(post.title)}</h2>
+
+        <div class="copy-action-bar">
+          <button type="button" class="btn-secondary" id="act-copy-title">1. 제목 복사</button>
+          <button type="button" class="btn-secondary" id="act-copy-tags">2. 태그 복사</button>
+          <button type="button" class="btn-primary" id="act-copy-html">3. HTML 복사 (광고 포함)</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn-success-toggle ${done ? "is-done" : ""}" id="act-toggle-done">
+            ${done ? "✓ 발행 완료됨" : "발행 완료 표시"}
+          </button>
+          <a class="btn-ghost" href="${escapeHtml(writeUrl)}" target="_blank" rel="noopener noreferrer">티스토리 글쓰기</a>
+        </div>
+      </div>
+
+      <div class="subtab-bar" id="post-subtabs">
+        <button type="button" class="subtab ${state.activePostTab === "preview" ? "active" : ""}" data-tab="preview">실제 화면 미리보기</button>
+        <button type="button" class="subtab ${state.activePostTab === "html" ? "active" : ""}" data-tab="html">HTML 코드</button>
+        <button type="button" class="subtab ${state.activePostTab === "seo" ? "active" : ""}" data-tab="seo">SEO · 품질 점검</button>
+        <button type="button" class="subtab ${state.activePostTab === "meta" ? "active" : ""}" data-tab="meta">제목 · 태그 · 출처</button>
+      </div>
+
+      <div class="workbench-body" id="post-tab-panel"></div>
+    `;
+
+    document.getElementById("act-copy-title").addEventListener("click", () => {
+      copyText(post.title, "대표 제목을 복사했습니다.");
+    });
+    document.getElementById("act-copy-tags").addEventListener("click", () => {
+      const csv = post.tags_csv || (post.tags || []).join(", ");
+      copyText(csv, `추천 태그 ${(post.tags || []).length}개를 복사했습니다.`);
+    });
+    document.getElementById("act-copy-html").addEventListener("click", () => {
+      copyText(post._decodedHtml, "애드센스 포함 전체 HTML을 복사했습니다. 티스토리 HTML 모드에 붙여넣으세요.");
+    });
+    document.getElementById("act-toggle-done").addEventListener("click", () => {
+      togglePublished(post.id);
+    });
+  }
 
   contentEl.querySelectorAll("#post-subtabs .subtab").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -568,6 +758,46 @@ function renderPostDetail(post) {
 function renderPostTabPanel(post) {
   const panel = document.getElementById("post-tab-panel");
   if (!panel) return;
+
+  if (state.activePostTab === "en_md") {
+    const finalMd = buildFinalEnglishMarkdown(post);
+    panel.innerHTML = `
+      <div class="code-toolbar">
+        <span class="meta-pill">순수 영어 마크다운 + (영문 인사이트) + 공식 1차 출처만 포함됩니다.</span>
+        <button type="button" class="btn-primary" id="btn-copy-en-md-2">최종 마크다운 전체 복사</button>
+      </div>
+      <pre class="code-view">${escapeHtml(finalMd)}</pre>
+    `;
+    document.getElementById("btn-copy-en-md-2")?.addEventListener("click", () => {
+      copyText(finalMd, "순수 영문 마크다운 + 인사이트 + 공식 출처를 복사했습니다.");
+    });
+    return;
+  }
+
+  if (state.activePostTab === "ko_summary") {
+    panel.innerHTML = buildKoSummaryHtml(post);
+    return;
+  }
+
+  if (state.activePostTab === "both") {
+    const finalMd = buildFinalEnglishMarkdown(post);
+    panel.innerHTML = `
+      <div class="split-view">
+        <div>
+          <div class="code-toolbar">
+            <span class="meta-pill">English Markdown (복사용)</span>
+            <button type="button" class="btn-primary" id="btn-copy-en-md-split">최종 마크다운 복사</button>
+          </div>
+          <pre class="code-view">${escapeHtml(finalMd)}</pre>
+        </div>
+        <div>${buildKoSummaryHtml(post)}</div>
+      </div>
+    `;
+    document.getElementById("btn-copy-en-md-split")?.addEventListener("click", () => {
+      copyText(finalMd, "순수 영문 마크다운 + 인사이트 + 공식 출처를 복사했습니다.");
+    });
+    return;
+  }
 
   if (state.activePostTab === "preview") {
     const safePreview = buildPreviewHtml(post._decodedHtml);
@@ -792,6 +1022,7 @@ function renderRuns() {
   tbody.innerHTML = state.runs
     .map((r, idx) => {
       const statusLabel = r.status === "success" ? "성공" : r.status === "partial" ? "부분성공" : "실패";
+      const blogTag = r.blog === "en" ? `<span class="lang-badge en">[EN]</span> ` : `<span class="lang-badge ko">[KR]</span> `;
       const triggerLabel = r.trigger === "cron" ? "자동 Cron" : "수동 실행";
       const rowClass = r.status === "failed" ? "row-failed" : r.status === "partial" ? "row-partial" : "";
       const tu = r.token_usage;
@@ -813,7 +1044,7 @@ function renderRuns() {
       return `
         <tr class="${rowClass}">
           <td>${escapeHtml(formatKst(r.finished_at || r.started_at))}</td>
-          <td>${escapeHtml(triggerLabel)}</td>
+          <td>${blogTag}${escapeHtml(triggerLabel)}</td>
           <td><span class="run-badge ${escapeHtml(r.status)}">${statusLabel}</span></td>
           <td>${r.generated_count ?? 0} / ${r.requested_count ?? 0}편</td>
           <td>${r.avg_chars ? `${Number(r.avg_chars).toLocaleString("ko-KR")}자` : "-"}</td>
@@ -959,6 +1190,23 @@ function bindEvents() {
 
   document.getElementById("btn-mobile-back")?.addEventListener("click", () => {
     document.getElementById("posts-layout")?.classList.remove("mobile-detail-open");
+  });
+
+  document.querySelectorAll("#blog-filter-tabs .blog-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.filterBlog = btn.dataset.blog;
+      document.querySelectorAll("#blog-filter-tabs .blog-tab").forEach((b) => {
+        const active = b.dataset.blog === state.filterBlog;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      populateCategoryFilter();
+      renderPostList();
+      const filtered = getFilteredPosts();
+      if (filtered.length > 0 && !filtered.some((p) => p.id === state.selectedPostId)) {
+        selectPost(filtered[0].id, false);
+      }
+    });
   });
 
   document.getElementById("search-input")?.addEventListener("input", (e) => {
