@@ -358,13 +358,56 @@ function renderStats() {
   }
 
   const lastRunEl = document.getElementById("stat-last-run");
+  lastRunEl.classList.remove("danger", "warn", "success");
   if (state.runs.length > 0) {
     const r = state.runs[0];
     const statusKo = r.status === "success" ? "성공" : r.status === "partial" ? "부분성공" : "실패";
     lastRunEl.textContent = `${formatKst(r.finished_at)} (${statusKo} · ${r.generated_count}편)`;
+    if (r.status === "failed") lastRunEl.classList.add("danger");
+    else if (r.status === "partial") lastRunEl.classList.add("warn");
   } else {
     lastRunEl.textContent = "실행 이력 없음";
   }
+
+  renderRunAlertBanner();
+}
+
+function renderRunAlertBanner() {
+  const banner = document.getElementById("run-alert-banner");
+  if (!banner) return;
+  const latest = state.runs[0];
+  if (!latest || latest.status === "success") {
+    banner.hidden = true;
+    banner.innerHTML = "";
+    return;
+  }
+
+  const isFailed = latest.status === "failed";
+  const triggerKo = latest.trigger === "cron" ? "자동 Cron" : "수동 실행";
+  const titleText = isFailed
+    ? `최근 ${triggerKo} 발행 실패 (${formatKst(latest.finished_at || latest.started_at)})`
+    : `최근 ${triggerKo} 일부 실패 (${latest.generated_count}/${latest.requested_count}편 생성 · ${formatKst(latest.finished_at || latest.started_at)})`;
+  const msgText = latest.message || "상세 오류 메시지가 기록되지 않았습니다.";
+
+  banner.className = `run-alert ${isFailed ? "" : "partial"}`;
+  banner.hidden = false;
+  banner.innerHTML = `
+    <div class="run-alert-body">
+      <div class="run-alert-title">${escapeHtml(titleText)}</div>
+      <div class="run-alert-msg">${escapeHtml(msgText)}</div>
+    </div>
+    <div class="run-alert-actions">
+      <button type="button" class="btn-secondary" id="btn-copy-latest-err">오류 복사</button>
+      <button type="button" class="btn-ghost" id="btn-goto-runs">실행 기록 보기</button>
+    </div>
+  `;
+
+  document.getElementById("btn-copy-latest-err")?.addEventListener("click", () => {
+    copyText(`[${latest.run_id}] ${titleText}\n${msgText}`, "최근 오류 로그를 복사했습니다.");
+  });
+  document.getElementById("btn-goto-runs")?.addEventListener("click", () => {
+    switchView("runs");
+  });
 }
 
 // ============================================================================
@@ -747,11 +790,16 @@ function renderRuns() {
   }
 
   tbody.innerHTML = state.runs
-    .map((r) => {
+    .map((r, idx) => {
       const statusLabel = r.status === "success" ? "성공" : r.status === "partial" ? "부분성공" : "실패";
       const triggerLabel = r.trigger === "cron" ? "자동 Cron" : "수동 실행";
+      const rowClass = r.status === "failed" ? "row-failed" : r.status === "partial" ? "row-partial" : "";
+      const msgHtml =
+        r.status === "failed" || r.status === "partial"
+          ? `<div class="run-err-msg">${escapeHtml(r.message || "-")}</div><button type="button" class="btn-ghost" style="margin-top:6px;padding:4px 8px;font-size:12px;" data-copy-run-idx="${idx}">오류 복사</button>`
+          : escapeHtml(r.message || "-");
       return `
-        <tr>
+        <tr class="${rowClass}">
           <td>${escapeHtml(formatKst(r.finished_at || r.started_at))}</td>
           <td>${escapeHtml(triggerLabel)}</td>
           <td><span class="run-badge ${escapeHtml(r.status)}">${statusLabel}</span></td>
@@ -759,11 +807,19 @@ function renderRuns() {
           <td>${r.avg_chars ? `${Number(r.avg_chars).toLocaleString("ko-KR")}자` : "-"}</td>
           <td>${r.avg_seo_score ? `${r.avg_seo_score}점` : "-"}</td>
           <td>${r.duration_sec ? `${r.duration_sec}초` : "-"}</td>
-          <td>${escapeHtml(r.message || "-")}</td>
+          <td>${msgHtml}</td>
         </tr>
       `;
     })
     .join("");
+
+  tbody.querySelectorAll("[data-copy-run-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const r = state.runs[Number(btn.dataset.copyRunIdx)];
+      if (!r) return;
+      copyText(`[${r.run_id}] (${r.status}) ${r.message || ""}`, "실행 오류 로그를 복사했습니다.");
+    });
+  });
 }
 
 // ============================================================================
