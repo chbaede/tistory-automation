@@ -92,6 +92,12 @@ case "$ACTION" in
     fi
 
     BIN_DIR="$(dirname "$AGY_BIN")"
+    ENV_FILE="${ENV_FILE:-$HOME/.tistory-automation.env}"
+    umask 077
+    touch "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+    grep -q '^export REPO_URL=' "$ENV_FILE" || echo 'export REPO_URL="git@github.com:chbaede/tistory-automation.git"' >> "$ENV_FILE"
+
     CRON_LINE="${SCHEDULE} TZ=Europe/Berlin PATH=${BIN_DIR}:/usr/local/bin:/usr/bin:/bin TRIGGER_SOURCE=cron ${RUNNER_PATH} >> ${LOG_FILE} 2>&1 ${CRON_TAG}"
 
     EXISTING="$(crontab -l 2>/dev/null | grep -v "$CRON_TAG" | grep -v "^CRON_TZ=" || true)"

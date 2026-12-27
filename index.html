@@ -284,7 +284,8 @@ git ls-remote https://github.com/chbaede/tistory-automation.git</pre>
               <pre>mkdir -p ~/tistory-automation-runner
 curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-daily.sh -o ~/tistory-automation-runner/run-daily.sh
 curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/install-cron.sh -o ~/tistory-automation-runner/install-cron.sh
-chmod +x ~/tistory-automation-runner/*.sh</pre>
+chmod +x ~/tistory-automation-runner/*.sh
+grep -q '^export REPO_URL=' ~/.tistory-automation.env 2>/dev/null || echo 'export REPO_URL="git@github.com:chbaede/tistory-automation.git"' >> ~/.tistory-automation.env</pre>
               <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
             </div>
           </article>
