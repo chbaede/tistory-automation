@@ -25,6 +25,7 @@ REPO_URL="${REPO_URL:-git@github.com:chbaede/tistory-automation.git}"
 BRANCH="${BRANCH:-main}"
 TRIGGER_SOURCE="${TRIGGER_SOURCE:-cron}"
 CLEANUP_WORKDIR="${CLEANUP_WORKDIR:-true}"
+PUSH_TEST_ONLY="${PUSH_TEST_ONLY:-false}"
 LOCK_DIR="/tmp/tistory-automation.lock"
 
 # 중복 실행 방지 (macOS/Linux 공용 mkdir atomic lock)
@@ -151,6 +152,13 @@ finalize_and_push() {
   git push origin "$BRANCH"
   log "GitHub 푸시 완료 (status=$status, 소요시간=${duration}s)"
 }
+
+# GitHub 푸시·암호화 연동만 빠르게 테스트하는 모드 (글 생성 생략)
+if [[ "$PUSH_TEST_ONLY" == "true" ]]; then
+  log "푸시 테스트 모드: 글 생성을 건너뛰고 암호화·사용량 수집·GitHub 푸시만 테스트합니다."
+  finalize_and_push "success" "" "GitHub SSH 푸시 및 암호화 연동 테스트 성공"
+  exit 0
+fi
 
 # ------------------------------------------------------------------------------
 # Step 1: 최신 대한민국 복지 정책 주제 발굴

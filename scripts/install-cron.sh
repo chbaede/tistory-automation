@@ -7,6 +7,7 @@
 #   ./scripts/install-cron.sh --status
 #   ./scripts/install-cron.sh --uninstall
 #   ./scripts/install-cron.sh --test                # 즉시 1편 테스트 실행
+#   ./scripts/install-cron.sh --push-test           # 글 생성 없이 GitHub 푸시만 테스트
 # ==============================================================================
 
 set -euo pipefail
@@ -34,6 +35,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --test)
       ACTION="test"
+      shift
+      ;;
+    --push-test)
+      ACTION="push-test"
       shift
       ;;
     -h|--help)
@@ -70,6 +75,12 @@ case "$ACTION" in
     echo "=== 즉시 테스트 실행 (1편 생성 후 GitHub 푸시) ==="
     chmod +x "$RUNNER_PATH"
     POSTS_PER_DAY=1 TRIGGER_SOURCE=manual "$RUNNER_PATH"
+    ;;
+
+  push-test)
+    echo "=== GitHub 푸시 및 암호화 연동만 빠르게 테스트 ==="
+    chmod +x "$RUNNER_PATH"
+    PUSH_TEST_ONLY=true TRIGGER_SOURCE=manual "$RUNNER_PATH"
     ;;
 
   install)
