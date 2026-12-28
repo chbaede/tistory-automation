@@ -15,6 +15,8 @@ set -euo pipefail
 
 export TZ="${TZ:-Europe/Berlin}"
 export PATH="$HOME/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:$PATH"
+# Headless Linux cron 환경에서 agy가 데스크톱 keyring 대신 파일 기반 OAuth 토큰을 읽도록 보장
+export SSH_CONNECTION="${SSH_CONNECTION:-127.0.0.1 0 127.0.0.1 22}"
 
 if [[ -f "$HOME/.tistory-automation.env" ]]; then
   # shellcheck disable=SC1091
