@@ -47,12 +47,12 @@
       "topic_schema": "schemas/en-topics.schema.json",
       "post_schema": "schemas/en-post.schema.json",
       "categories": [
-        "US Policy",
-        "UK Policy",
-        "EU Policy",
-        "Visa & Immigration",
-        "Tax & Credits",
-        "Green & EV Incentives"
+        "Visa & Travel Entry",
+        "Tax & Payroll",
+        "Housing & Consumer",
+        "Labor & Pension",
+        "Green & EV Incentives",
+        "Subsidies & Benefits"
       ]
     }
   ],
