@@ -183,8 +183,19 @@ finalize_and_push() {
 }
 
 if [[ "$PUSH_TEST_ONLY" == "true" ]]; then
-  log "푸시 테스트 모드: 글 생성을 건너뛰고 암호화·사용량 수집·GitHub 푸시만 테스트합니다."
-  finalize_and_push "success" "" "${BLOG_TITLE} SSH 푸시 및 암호화 연동 테스트 성공"
+  log "푸시 테스트 모드: 실행 기록(runs.json)은 건드리지 않고 쿼터 수집·암호화·GitHub 푸시만 테스트합니다."
+  if agy usage --json > "$WORKDIR/usage_raw.json" 2>/dev/null; then
+    python3 scripts/post_processor.py record-usage --input "$WORKDIR/usage_raw.json" || true
+  fi
+  if [[ -n "${DASHBOARD_PASSWORD:-}" ]]; then
+    python3 scripts/vault.py encrypt-all
+  fi
+  git add data/
+  if ! git diff --cached --quiet; then
+    git commit -m "chore(${BLOG_ID}): GitHub SSH 푸시 및 쿼터 연동 테스트"
+    git push origin "$BRANCH"
+  fi
+  log "푸시 테스트 완료"
   exit 0
 fi
 

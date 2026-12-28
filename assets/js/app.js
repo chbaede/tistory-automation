@@ -536,6 +536,15 @@ function populateCategoryFilter() {
   }
 }
 
+function getPublishRuns() {
+  return (state.runs || []).filter((r) => {
+    const msg = String(r.message || "");
+    if (msg.includes("푸시 및 암호화 연동 테스트")) return false;
+    // 글을 실제 생성했거나, 글 생성 시도 중 실패/부분성공한 실행만 표시
+    return Number(r.generated_count || 0) > 0 || r.status === "failed" || r.status === "partial";
+  });
+}
+
 function renderStats() {
   const total = state.postsIndex.length;
   const publishedCount = state.postsIndex.filter((p) => isPublished(p.id)).length;
@@ -569,10 +578,11 @@ function renderStats() {
     }
   }
 
+  const publishRuns = getPublishRuns();
   const lastRunEl = document.getElementById("stat-last-run");
   lastRunEl.classList.remove("danger", "warn", "success");
-  if (state.runs.length > 0) {
-    const r = state.runs[0];
+  if (publishRuns.length > 0) {
+    const r = publishRuns[0];
     const statusKo = r.status === "success" ? "성공" : r.status === "partial" ? "부분성공" : "실패";
     lastRunEl.textContent = `${formatKst(r.finished_at)} (${statusKo} · ${r.generated_count}편)`;
     if (r.status === "failed") lastRunEl.classList.add("danger");
@@ -587,7 +597,7 @@ function renderStats() {
 function renderRunAlertBanner() {
   const banner = document.getElementById("run-alert-banner");
   if (!banner) return;
-  const latest = state.runs[0];
+  const latest = getPublishRuns()[0];
   if (!latest || latest.status === "success") {
     banner.hidden = true;
     banner.innerHTML = "";
@@ -1123,13 +1133,14 @@ function renderRuns() {
     updatedEl.textContent = state.runsUpdatedAt ? `최근 기록: ${formatKst(state.runsUpdatedAt)}` : "기록 없음";
   }
 
+  const publishRuns = getPublishRuns();
   const tbody = document.getElementById("runs-tbody");
-  if (!state.runs.length) {
-    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">아직 기록된 자동 실행 이력이 없습니다.</td></tr>`;
+  if (!publishRuns.length) {
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">아직 기록된 글 생성 실행 이력이 없습니다.</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = state.runs
+  tbody.innerHTML = publishRuns
     .map((r, idx) => {
       const statusLabel = r.status === "success" ? "성공" : r.status === "partial" ? "부분성공" : "실패";
       const blogTag = `${getBlogBadgeHtml(r.blog || "smartinfo-desk")} `;
@@ -1169,7 +1180,7 @@ function renderRuns() {
 
   tbody.querySelectorAll("[data-copy-run-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const r = state.runs[Number(btn.dataset.copyRunIdx)];
+      const r = publishRuns[Number(btn.dataset.copyRunIdx)];
       if (!r) return;
       copyText(`[${r.run_id}] (${r.status}) ${r.message || ""}`, "실행 오류 로그를 복사했습니다.");
     });
