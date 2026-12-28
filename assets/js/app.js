@@ -808,6 +808,61 @@ function renderPostDetail(post) {
 
   const savedInsight = isEn ? state.insightMap[post.id] || "" : "";
 
+  const hasShorts = Boolean(post.youtube_shorts && post.youtube_shorts.cards?.length);
+  const hasThreads = Boolean(post.threads_post && post.threads_post.body);
+
+  const actionAreaHtml = isEn
+    ? `
+      <div class="copy-action-stack">
+        <div class="copy-action-row">
+          <span class="channel-label"><span class="channel-dot blog"></span>Blog</span>
+          <button type="button" class="btn-secondary" id="act-copy-title">1. 제목 복사</button>
+          <button type="button" class="btn-secondary" id="act-copy-tags">2. 태그 복사</button>
+          <button type="button" class="btn-primary" id="act-copy-html">3. HTML 복사 (광고 포함)</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn-success-toggle ${done ? "is-done" : ""}" id="act-toggle-done">
+            ${done ? "✓ 발행 완료됨" : "발행 완료 표시"}
+          </button>
+          <button type="button" class="btn-skip-toggle ${skipped ? "is-skipped" : ""}" id="act-toggle-skip">
+            ${skipped ? "✕ 발행 제외됨" : "발행 제외"}
+          </button>
+          <a class="btn-ghost" href="${escapeHtml(writeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(blogMeta.title)} 글쓰기</a>
+        </div>
+
+        <div class="copy-action-row">
+          <span class="channel-label"><span class="channel-dot shorts"></span>YouTube Shorts</span>
+          <button type="button" class="btn-secondary" id="act-yt-title" ${hasShorts ? "" : "disabled"}>1. 제목 복사</button>
+          <button type="button" class="btn-secondary" id="act-yt-desc" ${hasShorts ? "" : "disabled"}>2. 설명 복사</button>
+          <button type="button" class="btn-secondary" id="act-yt-pin" ${hasShorts ? "" : "disabled"}>3. 댓글 복사</button>
+          <span class="spacer"></span>
+          <a class="btn-ghost" href="https://www.youtube.com/upload" target="_blank" rel="noopener noreferrer">영상 올리기</a>
+        </div>
+
+        <div class="copy-action-row">
+          <span class="channel-label"><span class="channel-dot threads"></span>Threads</span>
+          <button type="button" class="btn-secondary" id="act-th-body" ${hasThreads ? "" : "disabled"}>1. 본문 복사</button>
+          <button type="button" class="btn-secondary" id="act-th-tag" ${hasThreads ? "" : "disabled"}>2. 태그 복사</button>
+          <span class="spacer"></span>
+          <a class="btn-ghost" href="https://www.threads.net/" target="_blank" rel="noopener noreferrer">Threads 올리기</a>
+        </div>
+      </div>
+    `
+    : `
+      <div class="copy-action-bar">
+        <button type="button" class="btn-secondary" id="act-copy-title">1. 제목 복사</button>
+        <button type="button" class="btn-secondary" id="act-copy-tags">2. 태그 복사</button>
+        <button type="button" class="btn-primary" id="act-copy-html">3. HTML 복사 (광고 포함)</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn-success-toggle ${done ? "is-done" : ""}" id="act-toggle-done">
+          ${done ? "✓ 발행 완료됨" : "발행 완료 표시"}
+        </button>
+        <button type="button" class="btn-skip-toggle ${skipped ? "is-skipped" : ""}" id="act-toggle-skip">
+          ${skipped ? "✕ 발행 제외됨" : "발행 제외"}
+        </button>
+        <a class="btn-ghost" href="${escapeHtml(writeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(blogMeta.title)} 글쓰기</a>
+      </div>
+    `;
+
   const contentEl = document.getElementById("post-detail-content");
   contentEl.className = "";
   contentEl.innerHTML = `
@@ -823,19 +878,7 @@ function renderPostDetail(post) {
 
       <h2 class="workbench-title">${escapeHtml(post.title)}</h2>
 
-      <div class="copy-action-bar">
-        <button type="button" class="btn-secondary" id="act-copy-title">1. 제목 복사</button>
-        <button type="button" class="btn-secondary" id="act-copy-tags">2. 태그 복사</button>
-        <button type="button" class="btn-primary" id="act-copy-html">3. HTML 복사 (광고 포함)</button>
-        <span class="spacer"></span>
-        <button type="button" class="btn-success-toggle ${done ? "is-done" : ""}" id="act-toggle-done">
-          ${done ? "✓ 발행 완료됨" : "발행 완료 표시"}
-        </button>
-        <button type="button" class="btn-skip-toggle ${skipped ? "is-skipped" : ""}" id="act-toggle-skip">
-          ${skipped ? "✕ 발행 제외됨" : "발행 제외"}
-        </button>
-        <a class="btn-ghost" href="${escapeHtml(writeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(blogMeta.title)} 글쓰기</a>
-      </div>
+      ${actionAreaHtml}
 
       ${isEn ? buildKoSummaryHtml(post) : ""}
       ${
@@ -886,6 +929,27 @@ function renderPostDetail(post) {
   document.getElementById("act-toggle-skip").addEventListener("click", () => {
     toggleSkipped(post.id);
   });
+
+  if (isEn) {
+    const sh = post.youtube_shorts || {};
+    const th = post.threads_post || {};
+    document.getElementById("act-yt-title")?.addEventListener("click", () => {
+      copyText(sh.youtube_title || sh.title || "", "YouTube Shorts 제목을 복사했습니다.");
+    });
+    document.getElementById("act-yt-desc")?.addEventListener("click", () => {
+      copyText(sh.youtube_description || "", "YouTube Shorts 설명을 복사했습니다.");
+    });
+    document.getElementById("act-yt-pin")?.addEventListener("click", () => {
+      copyText(sh.pinned_comment || "", "YouTube Shorts 고정 댓글을 복사했습니다.");
+    });
+    document.getElementById("act-th-body")?.addEventListener("click", () => {
+      copyText((th.body || "").trim(), "Threads 영어 본문을 복사했습니다.");
+    });
+    document.getElementById("act-th-tag")?.addEventListener("click", () => {
+      const tag = String(th.topic_tag || "").trim().replace(/^#/, "");
+      copyText(tag, `Threads 태그 '${tag}'를 복사했습니다.`);
+    });
+  }
 
   contentEl.querySelectorAll("#post-subtabs .subtab").forEach((btn) => {
     btn.addEventListener("click", () => {
