@@ -796,7 +796,7 @@ function renderPostDetail(post) {
   }
 
   const validTabs = isEn
-    ? ["preview", "ko_summary", "both", "html", "shorts", "seo", "meta"]
+    ? ["preview", "ko_summary", "both", "html", "shorts", "threads", "seo", "meta"]
     : ["preview", "html", "seo", "meta"];
   if (!validTabs.includes(state.activePostTab)) {
     state.activePostTab = "preview";
@@ -856,6 +856,7 @@ function renderPostDetail(post) {
       ${isEn ? `<button type="button" class="subtab ${state.activePostTab === "both" ? "active" : ""}" data-tab="both">함께 보기</button>` : ""}
       <button type="button" class="subtab ${state.activePostTab === "html" ? "active" : ""}" data-tab="html">HTML 코드</button>
       ${isEn ? `<button type="button" class="subtab ${state.activePostTab === "shorts" ? "active" : ""}" data-tab="shorts">YouTube Shorts</button>` : ""}
+      ${isEn ? `<button type="button" class="subtab ${state.activePostTab === "threads" ? "active" : ""}" data-tab="threads">Threads</button>` : ""}
       <button type="button" class="subtab ${state.activePostTab === "seo" ? "active" : ""}" data-tab="seo">SEO · 품질 점검</button>
       <button type="button" class="subtab ${state.activePostTab === "meta" ? "active" : ""}" data-tab="meta">제목 · 태그 · 출처</button>
     </div>
@@ -1075,6 +1076,58 @@ function renderPostTabPanel(post) {
     document.getElementById("btn-copy-yt-pin")?.addEventListener("click", () => {
       copyText(sh.pinned_comment || "", "고정 댓글을 복사했습니다.");
     });
+    return;
+  }
+
+  if (state.activePostTab === "threads") {
+    const th = post.threads_post;
+    if (!th || !th.body) {
+      panel.innerHTML = `<div class="detail-empty"><p>이 글에는 아직 Threads 요약 데이터가 없습니다. 새로 생성되는 Global Policy 글부터 자동 생성됩니다.</p></div>`;
+      return;
+    }
+
+    const slug = post.youtube_shorts?.slug || post.id;
+    const bodyText = th.body.trim();
+    const tagText = String(th.topic_tag || "").trim().replace(/^#/, "");
+
+    panel.innerHTML = `
+      <div class="shorts-cmd-card">
+        <h4>Threads 6장 카드 캐러셀 업로드용</h4>
+        <p class="shorts-cmd-desc"><code>output/${escapeHtml(slug)}/card_1.png</code> ~ <code>card_6.png</code> 이미지 6장과 함께 아래 영어 본문(2~3줄)과 토픽 태그 1개를 붙여넣으세요.</p>
+        <div class="shorts-btn-row" style="margin-bottom:0;">
+          <button type="button" class="btn-primary" id="btn-copy-threads-body">Threads 본문 복사 (${bodyText.length}자)</button>
+          <button type="button" class="btn-secondary" id="btn-copy-threads-tag">Threads 태그 복사 (${escapeHtml(tagText)})</button>
+        </div>
+      </div>
+
+      <div class="shorts-meta-grid">
+        <div class="meta-block" style="margin-bottom:0;">
+          <div class="meta-block-head">
+            <h4>Threads 본문 (2~3줄 영어 요약 · ${bodyText.length} / 500자)</h4>
+            <button type="button" class="btn-secondary" id="btn-copy-threads-body-2">복사</button>
+          </div>
+          <pre class="shorts-meta-pre">${escapeHtml(bodyText)}</pre>
+        </div>
+
+        <div class="meta-block" style="margin-bottom:0;">
+          <div class="meta-block-head">
+            <h4>Threads 토픽 태그 (1개)</h4>
+            <button type="button" class="btn-secondary" id="btn-copy-threads-tag-2">복사</button>
+          </div>
+          <div class="copy-line-item" style="margin-bottom:0;">
+            <span><strong>${escapeHtml(tagText)}</strong></span>
+            <span class="meta-pill">Threads 주제 태그 칸에 붙여넣기</span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const copyBody = () => copyText(bodyText, "Threads 영어 본문을 복사했습니다.");
+    const copyTag = () => copyText(tagText, `Threads 태그 '${tagText}'를 복사했습니다.`);
+    document.getElementById("btn-copy-threads-body")?.addEventListener("click", copyBody);
+    document.getElementById("btn-copy-threads-body-2")?.addEventListener("click", copyBody);
+    document.getElementById("btn-copy-threads-tag")?.addEventListener("click", copyTag);
+    document.getElementById("btn-copy-threads-tag-2")?.addEventListener("click", copyTag);
     return;
   }
 

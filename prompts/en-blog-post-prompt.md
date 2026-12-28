@@ -93,5 +93,12 @@ Simultaneously generate a **6-card vertical YouTube Shorts script** (`youtube_sh
 
 ---
 
-## 4. Output Format
+## 4. Threads Carousel Post (`threads_post`)
+Simultaneously generate an independent **Meta Threads post** (`threads_post`) to accompany the 6 generated card images (`card_1.png`–`card_6.png`):
+- `body`: A crisp, conversational **2–3 line English summary** (under 340 characters, separated by line breaks). Highlight the single biggest number/change, invite readers to swipe through the 6 cards, and optionally mention `policy.yocto.co.kr` for the full breakdown. **Do NOT include hashtags in `body`.**
+- `topic_tag`: **Exactly 1** concise Threads topic tag without `#` (1–3 words, e.g., `Germany Visa`, `UK Immigration`, `Social Security`, `UK Grants`, `US Taxes`).
+
+---
+
+## 5. Output Format
 Return ONLY a pure JSON object strictly conforming to `schemas/en-post.schema.json`. Do not wrap in markdown code fences.

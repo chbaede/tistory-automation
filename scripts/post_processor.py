@@ -647,6 +647,9 @@ def cmd_process_post(args: argparse.Namespace) -> None:
     yt_shorts = raw_post.get("youtube_shorts") if lang == "en" else None
     if yt_shorts:
         post_record["youtube_shorts"] = yt_shorts
+    threads_post = raw_post.get("threads_post") if lang == "en" else None
+    if threads_post:
+        post_record["threads_post"] = threads_post
 
     if args.check_only:
         print(json.dumps({"post_id": post_id, "blog": blog_id, "audit": audit}, ensure_ascii=False, indent=2))
