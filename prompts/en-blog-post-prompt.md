@@ -70,5 +70,27 @@ Simultaneously produce a Korean review object (`koSummary`) so the Korean-speaki
 
 ---
 
-## 3. Output Format
+## 3. YouTube Shorts Card Script & Upload Metadata (`youtube_shorts`)
+Simultaneously generate a **6-card vertical YouTube Shorts script** (`youtube_shorts`) derived directly from this exact blog post, formatted for `card_gen.py` + `card_template.html` (1080×1920):
+
+- `slug`: Short lowercase hyphenated identifier (e.g. `germany-eu-blue-card-2027`).
+- `title`: Compact card-deck title with exact headline numbers (e.g. `2027 Germany EU Blue Card Salary Threshold: €53,100 & €48,108`).
+- `blog_url`: `"https://policy.yocto.co.kr/"`
+- `brand`: `"GLOBAL POLICY BRIEF"`
+- `cards` (EXACTLY 6 cards):
+  - **Card 1 (`type: "hook"`)**: High-urgency badge (e.g. `BREAKING · JAN 1, 2027` or `DEADLINE · MAR 31, 2027`), punchy <= 7-word headline, standout number in `highlight`, 1-line viewer hook in `subtext`.
+  - **Card 2 (`type: "point"`)**: `badge: "01 / ..."` — Primary benefit/threshold change with exact figures.
+  - **Card 3 (`type: "point"`)**: `badge: "02 / ..."` — Secondary tier, discount, or key rule change.
+  - **Card 4 (`type: "point"` or `"warning"`)**: `badge: "03 / ..."` — Eligibility / key deadline / critical rule.
+  - **Card 5 (`type: "warning"`)**: `badge: "04 / WATCH OUT"` — 2–3 traps that cause disqualification or lost money (rendered in amber warning theme).
+  - **Card 6 (`type: "cta"`)**: `badge: "FULL {{TODAY_YEAR}} GUIDE"`, `highlight: "Link in Channel Bio"`, `subtext` listing the comparison table, checklist & official links.
+  - **`narration` rule (every card)**: Natural spoken English for `edge-tts` (`en-US-AriaNeural` at `+12%`), **18–28 words per card**, spell out symbols naturally in speech (e.g. *"53,100 euros"*, *"38,700 pounds"*, *"2,170 dollars"*) so TTS reads cleanly without awkward pauses!
+- **YouTube Upload Metadata**:
+  - `youtube_title`: Catchy, searchable Shorts title under 90 chars including key number + `#Shorts`.
+  - `youtube_description`: 4–6 lines summarizing the change, official primary source URL (`{{SOURCE_URL}}`), full guide link (`https://policy.yocto.co.kr/`), and 5–7 relevant hashtags (`#Shorts` + policy/region tags).
+  - `pinned_comment`: Friendly 2–3 line pinned comment pointing viewers to the full comparison table & official links at `https://policy.yocto.co.kr/` plus 1 engaging question to drive comments.
+
+---
+
+## 4. Output Format
 Return ONLY a pure JSON object strictly conforming to `schemas/en-post.schema.json`. Do not wrap in markdown code fences.

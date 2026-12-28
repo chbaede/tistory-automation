@@ -676,6 +676,7 @@ function renderPostList() {
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
               ${getBlogBadgeHtml(p)}
               <span class="cat-tag">${escapeHtml(p.category || "정책")}</span>
+              ${p.has_shorts ? `<span class="shorts-pill">Shorts</span>` : ""}
             </div>
             ${getStatusBadgeHtml(status)}
           </div>
@@ -795,7 +796,7 @@ function renderPostDetail(post) {
   }
 
   const validTabs = isEn
-    ? ["preview", "ko_summary", "both", "html", "seo", "meta"]
+    ? ["preview", "ko_summary", "both", "html", "shorts", "seo", "meta"]
     : ["preview", "html", "seo", "meta"];
   if (!validTabs.includes(state.activePostTab)) {
     state.activePostTab = "preview";
@@ -854,6 +855,7 @@ function renderPostDetail(post) {
       ${isEn ? `<button type="button" class="subtab ${state.activePostTab === "ko_summary" ? "active" : ""}" data-tab="ko_summary">한글 요약</button>` : ""}
       ${isEn ? `<button type="button" class="subtab ${state.activePostTab === "both" ? "active" : ""}" data-tab="both">함께 보기</button>` : ""}
       <button type="button" class="subtab ${state.activePostTab === "html" ? "active" : ""}" data-tab="html">HTML 코드</button>
+      ${isEn ? `<button type="button" class="subtab ${state.activePostTab === "shorts" ? "active" : ""}" data-tab="shorts">YouTube Shorts</button>` : ""}
       <button type="button" class="subtab ${state.activePostTab === "seo" ? "active" : ""}" data-tab="seo">SEO · 품질 점검</button>
       <button type="button" class="subtab ${state.activePostTab === "meta" ? "active" : ""}" data-tab="meta">제목 · 태그 · 출처</button>
     </div>
@@ -941,6 +943,135 @@ function renderPostTabPanel(post) {
     });
     document.getElementById("btn-copy-full-html-2").addEventListener("click", () => {
       copyText(fullHtml, "애드센스 포함 전체 HTML을 복사했습니다.");
+    });
+    return;
+  }
+
+  if (state.activePostTab === "shorts") {
+    const sh = post.youtube_shorts;
+    if (!sh || !Array.isArray(sh.cards) || sh.cards.length === 0) {
+      panel.innerHTML = `<div class="detail-empty"><p>이 글에는 아직 YouTube Shorts JSON 데이터가 없습니다. 새로 생성되는 Global Policy 글부터 자동 생성됩니다.</p></div>`;
+      return;
+    }
+
+    const slug = sh.slug || post.id;
+    const jsonFile = `${slug}.json`;
+    const cardGenPayload = {
+      slug,
+      title: sh.title || post.title,
+      blog_url: sh.blog_url || "https://policy.yocto.co.kr/",
+      brand: sh.brand || "GLOBAL POLICY BRIEF",
+      cards: sh.cards,
+    };
+    const pureJsonStr = JSON.stringify(cardGenPayload, null, 2);
+    const writeFileCmd = `cat <<'EOF' > ${jsonFile}\n${pureJsonStr}\nEOF`;
+    const runCmd = `python3 card_gen.py ${jsonFile}`;
+    const oneShotCmd = `${writeFileCmd}\n${runCmd}`;
+
+    panel.innerHTML = `
+      <div class="shorts-cmd-card">
+        <h4>MacBook 원클릭 Shorts MP4 생성 (${escapeHtml(jsonFile)})</h4>
+        <p class="shorts-cmd-desc"><code>card_gen.py</code>와 <code>card_template.html</code>이 있는 폴더에서 아래 커맨드를 붙여넣으면 JSON 생성과 MP4 렌더링이 한 번에 실행됩니다.</p>
+        <div class="shorts-btn-row">
+          <button type="button" class="btn-primary" id="btn-shorts-oneshot">JSON 생성 + MP4 실행 커맨드 복사</button>
+          <button type="button" class="btn-secondary" id="btn-shorts-write-cmd">JSON 생성 커맨드만 복사</button>
+          <button type="button" class="btn-secondary" id="btn-shorts-run-cmd">실행 명령어 복사</button>
+          <button type="button" class="btn-ghost" id="btn-shorts-copy-json">순수 JSON 복사</button>
+          <button type="button" class="btn-ghost" id="btn-shorts-download">.json 다운로드</button>
+        </div>
+        <div class="cmd-box">
+          <pre>${escapeHtml(runCmd)}</pre>
+          <button type="button" class="btn-copy-mini" id="btn-shorts-run-mini">복사</button>
+        </div>
+      </div>
+
+      <div class="shorts-meta-grid">
+        <div class="meta-block" style="margin-bottom:0;">
+          <div class="meta-block-head">
+            <h4>YouTube Shorts 제목</h4>
+            <button type="button" class="btn-secondary" id="btn-copy-yt-title">복사</button>
+          </div>
+          <pre class="shorts-meta-pre">${escapeHtml(sh.youtube_title || sh.title || "")}</pre>
+        </div>
+
+        <div class="meta-block" style="margin-bottom:0;">
+          <div class="meta-block-head">
+            <h4>YouTube 설명 (Description)</h4>
+            <button type="button" class="btn-secondary" id="btn-copy-yt-desc">복사</button>
+          </div>
+          <pre class="shorts-meta-pre">${escapeHtml(sh.youtube_description || "")}</pre>
+        </div>
+
+        <div class="meta-block" style="margin-bottom:0;">
+          <div class="meta-block-head">
+            <h4>고정 댓글 (Pinned Comment)</h4>
+            <button type="button" class="btn-secondary" id="btn-copy-yt-pin">복사</button>
+          </div>
+          <pre class="shorts-meta-pre">${escapeHtml(sh.pinned_comment || "")}</pre>
+        </div>
+      </div>
+
+      <h4 style="margin: 0 0 10px; font-size: 14.5px;">카드 스토리보드 미리보기 (${sh.cards.length}장)</h4>
+      <div class="storyboard-grid">
+        ${sh.cards
+          .map(
+            (c, idx) => `
+          <div class="story-card ${c.type === "warning" ? "warning" : ""}">
+            <div class="story-card-top">
+              <span class="story-badge">${escapeHtml(c.badge)}</span>
+              <span class="story-idx">${idx + 1} / ${sh.cards.length}</span>
+            </div>
+            <div class="story-headline">${escapeHtml(c.headline)}</div>
+            <div class="story-highlight">${escapeHtml(c.highlight)}</div>
+            <div class="story-subtext">${escapeHtml(c.subtext)}</div>
+            <div class="story-narration">🎙 ${escapeHtml(c.narration)}</div>
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+
+      <details class="shorts-json-details">
+        <summary>card_gen.py 입력용 전체 JSON 원문 보기 (${escapeHtml(jsonFile)})</summary>
+        <pre class="code-view" style="margin-top:8px;">${escapeHtml(pureJsonStr)}</pre>
+      </details>
+    `;
+
+    document.getElementById("btn-shorts-oneshot")?.addEventListener("click", () => {
+      copyText(oneShotCmd, "MacBook 터미널 붙여넣기용 전체 커맨드(JSON 생성 + MP4 실행)를 복사했습니다.");
+    });
+    document.getElementById("btn-shorts-write-cmd")?.addEventListener("click", () => {
+      copyText(writeFileCmd, `${jsonFile} 생성 커맨드를 복사했습니다.`);
+    });
+    document.getElementById("btn-shorts-run-cmd")?.addEventListener("click", () => {
+      copyText(runCmd, `${runCmd} 명령어를 복사했습니다.`);
+    });
+    document.getElementById("btn-shorts-run-mini")?.addEventListener("click", () => {
+      copyText(runCmd, `${runCmd} 명령어를 복사했습니다.`);
+    });
+    document.getElementById("btn-shorts-copy-json")?.addEventListener("click", () => {
+      copyText(pureJsonStr, "순수 JSON을 복사했습니다.");
+    });
+    document.getElementById("btn-shorts-download")?.addEventListener("click", () => {
+      const blob = new Blob([pureJsonStr + "\n"], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = jsonFile;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`${jsonFile} 파일을 다운로드했습니다.`);
+    });
+    document.getElementById("btn-copy-yt-title")?.addEventListener("click", () => {
+      copyText(sh.youtube_title || sh.title || "", "YouTube Shorts 제목을 복사했습니다.");
+    });
+    document.getElementById("btn-copy-yt-desc")?.addEventListener("click", () => {
+      copyText(sh.youtube_description || "", "YouTube 설명을 복사했습니다.");
+    });
+    document.getElementById("btn-copy-yt-pin")?.addEventListener("click", () => {
+      copyText(sh.pinned_comment || "", "고정 댓글을 복사했습니다.");
     });
     return;
   }

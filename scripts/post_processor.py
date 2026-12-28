@@ -644,6 +644,9 @@ def cmd_process_post(args: argparse.Namespace) -> None:
     }
     if ko_summary:
         post_record["koSummary"] = ko_summary
+    yt_shorts = raw_post.get("youtube_shorts") if lang == "en" else None
+    if yt_shorts:
+        post_record["youtube_shorts"] = yt_shorts
 
     if args.check_only:
         print(json.dumps({"post_id": post_id, "blog": blog_id, "audit": audit}, ensure_ascii=False, indent=2))
@@ -677,6 +680,7 @@ def cmd_process_post(args: argparse.Namespace) -> None:
         "meets_length_target": audit["meets_length_target"],
         "ads_display_count": audit.get("ads_display_count", 0),
         "ads_multiplex_count": audit.get("ads_multiplex_count", 0),
+        "has_shorts": bool(yt_shorts),
         "data_file": f"data/posts/{post_id}.json",
     }
     posts_list = [p for p in index_data.get("posts", []) if p.get("id") != post_id]

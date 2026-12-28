@@ -14,6 +14,7 @@
     "sourceUrl",
     "official_sources",
     "koSummary",
+    "youtube_shorts",
     "html_body"
   ],
   "additionalProperties": false,
@@ -79,6 +80,48 @@
         },
         "beforeAfter": { "type": "string" },
         "factCheckNotes": { "type": "string" }
+      }
+    },
+    "youtube_shorts": {
+      "type": "object",
+      "required": [
+        "slug",
+        "title",
+        "blog_url",
+        "brand",
+        "youtube_title",
+        "youtube_description",
+        "pinned_comment",
+        "cards"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "slug": { "type": "string" },
+        "title": { "type": "string" },
+        "blog_url": { "type": "string" },
+        "brand": { "type": "string" },
+        "youtube_title": { "type": "string" },
+        "youtube_description": { "type": "string" },
+        "pinned_comment": { "type": "string" },
+        "cards": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "required": ["id", "type", "badge", "headline", "highlight", "subtext", "narration"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "integer" },
+              "type": { "type": "string", "enum": ["hook", "point", "warning", "cta"] },
+              "badge": { "type": "string" },
+              "headline": { "type": "string" },
+              "highlight": { "type": "string" },
+              "subtext": { "type": "string" },
+              "narration": { "type": "string" }
+            }
+          }
+        }
       }
     },
     "html_body": {
