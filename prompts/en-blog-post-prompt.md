@@ -12,7 +12,7 @@ Your job is to turn dense official government announcements into clear, trustwor
 - Secondary Keywords: **{{SUB_KEYWORDS}}**
 - Target Audience: **{{TARGET_AUDIENCE}}**
 - Primary Official Source URL: **{{SOURCE_URL}}**
-- Verified Key Facts (re-verify via web search against the official portal before writing):
+- Verified Key Facts (**must re-verify via live web search against the official government portal as of {{TODAY_DATE}}** so only the latest active rules, current deadlines, and immediate real-world impacts are included):
 {{KEY_FACTS}}
 - Official Reference Links:
 {{OFFICIAL_SOURCES}}
@@ -32,7 +32,7 @@ Wrap the entire article in a single container so it renders cleanly on any Tisto
   3. `<!-- AD_SLOT_MULTIPLEX -->` at the very bottom, right after Official Sources & Disclaimer
 
 ### Exact Section Flow
-1. **Opening Hook (2 short paragraphs)**: State the exact policy change and who is affected within the first 100 words, naturally including `{{MAIN_KEYWORD}}`.
+1. **Opening Hook (2 short paragraphs)**: State the exact policy change, **why it matters right now as of {{TODAY_DATE}}**, and who is immediately affected within the first 100 words, naturally including `{{MAIN_KEYWORD}}`.
 2. **TL;DR — 3 Key Takeaways Box**: Styled callout box (`background: #f8fafc; border-left: 4px solid #1d4ed8; padding: 18px 20px; border-radius: 0 8px 8px 0; margin: 22px 0;`) with 3 crisp bullet points.
 3. `<!-- AD_SLOT_DISPLAY_1 -->`
 4. **`<h2>Before vs. After: What Actually Changed</h2>`**: Responsive `<div style="overflow-x:auto;"><table ...>` comparing `Aspect | Previous Rule | New Rule ({{TODAY_YEAR}})` followed by plain-English commentary.

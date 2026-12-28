@@ -10,7 +10,7 @@
 - 메인 키워드: **{{MAIN_KEYWORD}}**
 - 서브 키워드: **{{SUB_KEYWORDS}}**
 - 핵심 대상: **{{TARGET_AUDIENCE}}**
-- 최신 핵심 사실(**웹 검색과 복지로·정부24·정책브리핑·해당 부처 및 지자체 공식 홈페이지에서 최신 변동사항을 반드시 재확인**):
+- 최신 핵심 사실(**반드시 오늘({{TODAY_DATE}}) 기준 최신 웹 검색과 복지로·정부24·정책브리핑·해당 부처 및 지자체 공식 홈페이지에서 가장 최근 개정·시행·접수 일정을 재확인하고, 지금 시점에 독자에게 직접 영향이 있는 최신 정보만 반영**):
 {{KEY_FACTS}}
 - 공식 참고 출처:
 {{OFFICIAL_SOURCES}}
@@ -68,7 +68,7 @@
 - 전체 본문은 `<div class="sid-article" style="font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; color: #1e293b; line-height: 1.85; font-size: 16px; max-width: 100%; word-break: keep-all;"> ... </div>` 로 감쌉니다.
 - `<style>` 태그나 `<script>` 태그는 넣지 말고, **깔끔하고 절제된 인라인 스타일**만 사용해 티스토리 어떤 스킨에서도 깨지지 않게 작성합니다.
 - 권장 섹션 구성 (유기적으로 변주 가능):
-  1. **공감형 도입부 + 핵심 결론 박스** (기준 시점 `{{TODAY_YEAR}}년 {{TODAY_MONTH}}월 기준` 명시)
+  1. **공감형 도입부 + 핵심 결론 박스** (기준 시점 `{{TODAY_DATE}}` 및 **지금 시점에 신청·적용되는 핵심 변화와 영향**을 맨 앞에 명시)
   2. **한눈에 보는 정책 핵심 요약표 (`<table>`)** — 지원대상, 지원내용/금액, 소득기준, 신청기간, 신청방법, 문의처 (가로 스크롤 대응 `<div style="overflow-x:auto;">`)
   3. `<!-- AD_SLOT_DISPLAY_1 -->`
   4. **이 정책, 정확히 누가 받을 수 있나요? (자격 조건 & 소득 기준 쉽게 풀이)** — 실제 가구별 월소득 예시 + 자가 체크리스트
