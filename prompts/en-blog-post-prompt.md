@@ -77,6 +77,7 @@ Simultaneously generate a **6-card vertical YouTube Shorts script** (`youtube_sh
 - `title`: Compact card-deck title with exact headline numbers (e.g. `2027 Germany EU Blue Card Salary Threshold: €53,100 & €48,108`).
 - `blog_url`: `"https://policy.yocto.co.kr/"`
 - `brand`: `"GLOBAL POLICY BRIEF"`
+- `flag`: Matching country/region flag emoji (`"🇺🇸"` for US, `"🇬🇧"` for UK, `"🇩🇪"` for Germany, `"🇪🇺"` for EU, `"🇫🇷"` for France, `"🇳🇱"` for Netherlands, etc.)
 - `cards` (EXACTLY 6 cards):
   - **Card 1 (`type: "hook"`)**: High-urgency badge (e.g. `BREAKING · JAN 1, 2027` or `DEADLINE · MAR 31, 2027`), punchy <= 7-word headline, standout number in `highlight`, 1-line viewer hook in `subtext`.
   - **Card 2 (`type: "point"`)**: `badge: "01 / ..."` — Primary benefit/threshold change with exact figures.

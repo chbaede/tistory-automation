@@ -52,13 +52,25 @@ async def render_cards_and_audio(
         page = await browser.new_page(viewport={"width": 1080, "height": 1920})
 
         for idx, card in enumerate(cards, start=1):
-            progress = round((idx / total) * 100)
-            theme = "warning-theme" if card["type"] == "warning" else ""
+            theme_map = {
+                "hook": "theme-hook",
+                "point": "theme-point",
+                "warning": "theme-warning",
+                "cta": "theme-cta",
+            }
+            theme = theme_map.get(card["type"], "theme-point")
+            segments_html = "".join(
+                f'<div class="seg{" active" if s <= idx else ""}"></div>'
+                for s in range(1, total + 1)
+            )
+            watermark = f"{idx:02d}"
+            brand_text = f"{data.get('flag', '')} {data['brand']}".strip()
             html = (
                 template
                 .replace("{{THEME_CLASS}}", theme)
-                .replace("{{PROGRESS}}", str(progress))
-                .replace("{{BRAND}}", data["brand"])
+                .replace("{{SEGMENTS}}", segments_html)
+                .replace("{{WATERMARK}}", watermark)
+                .replace("{{BRAND}}", brand_text)
                 .replace("{{BADGE}}", card["badge"])
                 .replace("{{HEADLINE}}", card["headline"])
                 .replace("{{HIGHLIGHT}}", card["highlight"])
@@ -67,6 +79,7 @@ async def render_cards_and_audio(
                 .replace("{{INDEX}}", str(idx))
                 .replace("{{TOTAL}}", str(total))
             )
+
             png_path = out_dir / f"card_{idx}.png"
             await page.set_content(html)
             await page.screenshot(path=str(png_path))
@@ -103,12 +116,14 @@ async def render_cards_and_audio(
     prev_v = "[0:v]"
     prev_a = "[0:a]"
 
+    transitions = ["slideleft", "fade", "wipeleft", "slideright", "smoothleft"]
     for i in range(1, len(clips)):
         offset += durations[i - 1] - TRANSITION_DURATION
         next_v = f"[v{i}]"
         next_a = f"[a{i}]"
+        trans = transitions[(i - 1) % len(transitions)]
         filter_parts.append(
-            f"{prev_v}[{i}:v]xfade=transition=slideleft:duration={TRANSITION_DURATION}:offset={offset:.2f}{next_v}"
+            f"{prev_v}[{i}:v]xfade=transition={trans}:duration={TRANSITION_DURATION}:offset={offset:.2f}{next_v}"
         )
         filter_parts.append(
             f"{prev_a}[{i}:a]acrossfade=d={TRANSITION_DURATION}{next_a}"

@@ -956,11 +956,13 @@ function renderPostTabPanel(post) {
 
     const slug = sh.slug || post.id;
     const jsonFile = `${slug}.json`;
+    const fallbackFlag = post.region === "US" ? "🇺🇸" : post.region === "UK" ? "🇬🇧" : "🇪🇺";
     const cardGenPayload = {
       slug,
       title: sh.title || post.title,
       blog_url: sh.blog_url || "https://policy.yocto.co.kr/",
       brand: sh.brand || "GLOBAL POLICY BRIEF",
+      flag: sh.flag || fallbackFlag,
       cards: sh.cards,
     };
     const pureJsonStr = JSON.stringify(cardGenPayload, null, 2);
@@ -1011,7 +1013,7 @@ function renderPostTabPanel(post) {
         </div>
       </div>
 
-      <h4 style="margin: 0 0 10px; font-size: 14.5px;">카드 스토리보드 미리보기 (${sh.cards.length}장)</h4>
+      <h4 style="margin: 0 0 10px; font-size: 14.5px;">${escapeHtml(cardGenPayload.flag)} ${escapeHtml(cardGenPayload.brand)} · 카드 스토리보드 미리보기 (${sh.cards.length}장)</h4>
       <div class="storyboard-grid">
         ${sh.cards
           .map(
