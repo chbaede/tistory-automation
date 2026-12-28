@@ -84,7 +84,7 @@ Simultaneously generate a **6-card vertical YouTube Shorts script** (`youtube_sh
   - **Card 4 (`type: "point"` or `"warning"`)**: `badge: "03 / ..."` — Eligibility / key deadline / critical rule.
   - **Card 5 (`type: "warning"`)**: `badge: "04 / WATCH OUT"` — 2–3 traps that cause disqualification or lost money (rendered in amber warning theme).
   - **Card 6 (`type: "cta"`)**: `badge: "FULL {{TODAY_YEAR}} GUIDE"`, `highlight: "Link in Channel Bio"`, `subtext` listing the comparison table, checklist & official links.
-  - **`narration` rule (every card)**: Natural spoken English for `edge-tts` (`en-US-AriaNeural` at `+12%`), **18–28 words per card**, spell out symbols naturally in speech (e.g. *"53,100 euros"*, *"38,700 pounds"*, *"2,170 dollars"*) so TTS reads cleanly without awkward pauses!
+  - **`narration` rule (every card)**: Natural spoken English for Kokoro-82M local TTS (`am_adam` at `1.08x` speed), **18–28 words per card**, spell out symbols naturally in speech (e.g. *"53,100 euros"*, *"38,700 pounds"*, *"2,170 dollars"*) so TTS reads cleanly without awkward pauses!
 - **YouTube Upload Metadata**:
   - `youtube_title`: Catchy, searchable Shorts title under 90 chars including key number + `#Shorts`.
   - `youtube_description`: 4–6 lines summarizing the change, official primary source URL (`{{SOURCE_URL}}`), full guide link (`https://policy.yocto.co.kr/`), and 5–7 relevant hashtags (`#Shorts` + policy/region tags).

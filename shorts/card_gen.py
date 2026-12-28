@@ -5,10 +5,14 @@ import asyncio
 import json
 import subprocess
 from pathlib import Path
-import edge_tts
+import numpy as np
+import soundfile as sf
+from kokoro import KPipeline
 from playwright.async_api import async_playwright
 
-DEFAULT_VOICE = "en-US-AriaNeural"
+#DEFAULT_VOICE = "en-US-AriaNeural"
+#DEFAULT_VOICE = "en-US-BrianMultilingualNeural"
+DEFAULT_VOICE = "am_adam"  # 추천: am_adam(남성), am_michael(남성), af_heart(여성)
 DEFAULT_TEMPLATE = Path("card_template.html")
 DEFAULT_BGM = Path("bgm.mp3")
 
@@ -35,6 +39,7 @@ async def render_cards_and_audio(
     voice: str,
 ):
     out_dir.mkdir(parents=True, exist_ok=True)
+    pipeline = KPipeline(lang_code="a")  # 'a' = 미국식 영어, 'b' = 영국식 영어
     template = template_path.read_text(encoding="utf-8")
     cards = data["cards"]
     total = len(cards)
@@ -66,9 +71,10 @@ async def render_cards_and_audio(
             await page.set_content(html)
             await page.screenshot(path=str(png_path))
 
-            audio_path = out_dir / f"audio_{idx}.mp3"
-            communicate = edge_tts.Communicate(card["narration"], voice, rate="+12%")
-            await communicate.save(str(audio_path))
+            audio_path = out_dir / f"audio_{idx}.wav"
+            generator = pipeline(card["narration"], voice=voice, speed=1.08)
+            chunks = [audio for _, _, audio in generator]
+            sf.write(str(audio_path), np.concatenate(chunks), 24000)
 
             audio_len = get_audio_duration(audio_path)
             clip_len = audio_len + PAD_AFTER_AUDIO + (TRANSITION_DURATION if idx < total else 0.4)
@@ -150,7 +156,7 @@ def parse_args():
     parser.add_argument("-o", "--out-dir", type=Path, default=None, help="Output directory (default: output/<slug>)")
     parser.add_argument("-t", "--template", type=Path, default=DEFAULT_TEMPLATE, help="HTML template path")
     parser.add_argument("-b", "--bgm", type=Path, default=DEFAULT_BGM, help="BGM mp3 path")
-    parser.add_argument("-v", "--voice", type=str, default=DEFAULT_VOICE, help="edge-tts voice name")
+    parser.add_argument("-v", "--voice", type=str, default=DEFAULT_VOICE, help="Kokoro voice name (am_adam, am_michael, af_heart)")
     return parser.parse_args()
 
 
