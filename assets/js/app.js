@@ -1466,7 +1466,10 @@ function renderRuns() {
         ].join(" · ");
         tokenHtml = `<strong>${totalTok.toLocaleString("ko-KR")}</strong><span class="token-level ${lvlCls}">${lvlTxt}</span><div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${sub}</div>`;
       }
-      const modelHtml = `<span class="model-pill">${escapeHtml(r.model || "agy 기본 모델")}</span>`;
+      const modelHtml =
+        r.topic_model && r.post_model
+          ? `<div style="display:flex;flex-direction:column;gap:3px;"><span class="model-pill">발굴: ${escapeHtml(r.topic_model)}</span><span class="model-pill">작성: ${escapeHtml(r.post_model)}</span></div>`
+          : `<span class="model-pill">${escapeHtml(r.model || "agy 기본 모델")}</span>`;
       const msgHtml =
         r.status === "failed" || r.status === "partial"
           ? `<div class="run-err-msg">${escapeHtml(r.message || "-")}</div><button type="button" class="btn-ghost" style="margin-top:6px;padding:4px 8px;font-size:12px;" data-copy-run-idx="${idx}">오류 복사</button>`
@@ -1546,7 +1549,8 @@ async function renderSettingsView() {
     ${blogsHtml}
     <dt>대시보드 주소</dt><dd>${escapeHtml(s.dashboard?.url || "-")}</dd>
     <dt>최소 분량 기준</dt><dd>${Number(g.min_chars_total || 4000).toLocaleString("ko-KR")}자 이상</dd>
-    <dt>agy 모델 설정</dt><dd>${escapeHtml(g.agy_model || "서버 기본 모델")}</dd>
+    <dt>주제 발굴 모델</dt><dd><code>${escapeHtml(g.topic_model || g.agy_model || "서버 기본 모델")}</code></dd>
+    <dt>글 작성 모델</dt><dd><code>${escapeHtml(g.post_model || g.agy_model || "서버 기본 모델")}</code></dd>
     <dt>서버 임시파일 삭제</dt><dd>${g.cleanup_server_temp !== false ? "푸시 후 즉시 삭제 (서버 미보관)" : "유지"}</dd>
   `;
 

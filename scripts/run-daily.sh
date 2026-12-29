@@ -85,8 +85,8 @@ if [[ -f "data/vault.json" ]]; then
   python3 scripts/vault.py decrypt-all
 fi
 
-# config/settings.json에서 해당 블로그 설정 동적 로드
-read -r RESOLVED_ID BLOG_TITLE CFG_COUNT CFG_MODEL CFG_EFFORT CFG_TOPIC_TO CFG_POST_TO CFG_RETRIES TOPIC_SCHEMA POST_SCHEMA < <(
+# config/settings.json에서 해당 블로그 설정 및 단계별 모델 동적 로드
+read -r RESOLVED_ID BLOG_TITLE CFG_COUNT CFG_TOPIC_MODEL CFG_POST_MODEL CFG_EFFORT CFG_TOPIC_TO CFG_POST_TO CFG_RETRIES TOPIC_SCHEMA POST_SCHEMA < <(
   python3 -c '
 import json, sys
 cfg = json.load(open("config/settings.json", encoding="utf-8"))
@@ -95,11 +95,15 @@ alias = {"ko": "smartinfo-desk", "en": "global-policy"}
 target = alias.get(sys.argv[1], sys.argv[1])
 blogs = cfg.get("blogs", [])
 b = next((x for x in blogs if x.get("id") == target), blogs[0])
+fallback_model = g.get("agy_model", "") or "__DEFAULT__"
+topic_model = g.get("topic_model", "") or fallback_model
+post_model = g.get("post_model", "") or fallback_model
 print(
   b["id"],
   b.get("title", b["id"]).replace(" ", "_"),
   b.get("posts_per_day", 3),
-  g.get("agy_model", "") or "__DEFAULT__",
+  topic_model,
+  post_model,
   g.get("agy_effort", "") or "__DEFAULT__",
   g.get("topic_timeout", "240s"),
   g.get("post_timeout", "480s"),
@@ -112,18 +116,29 @@ print(
 
 BLOG_ID="$RESOLVED_ID"
 POSTS_PER_DAY="${POSTS_PER_DAY:-$CFG_COUNT}"
-AGY_MODEL="${AGY_MODEL:-$CFG_MODEL}"
+TOPIC_MODEL="${TOPIC_MODEL:-$CFG_TOPIC_MODEL}"
+POST_MODEL="${POST_MODEL:-$CFG_POST_MODEL}"
 AGY_EFFORT="${AGY_EFFORT:-$CFG_EFFORT}"
 TOPIC_TIMEOUT="${TOPIC_TIMEOUT:-$CFG_TOPIC_TO}"
 POST_TIMEOUT="${POST_TIMEOUT:-$CFG_POST_TO}"
 MAX_RETRIES="${MAX_RETRIES:-$CFG_RETRIES}"
 
-MODEL_ARGS=()
-MODEL_LABEL="agy 기본 모델"
-if [[ -n "$AGY_MODEL" && "$AGY_MODEL" != "__DEFAULT__" ]]; then
-  MODEL_ARGS+=(--model "$AGY_MODEL")
-  MODEL_LABEL="$AGY_MODEL"
+TOPIC_MODEL_ARGS=()
+TOPIC_MODEL_LABEL="agy 기본 모델"
+if [[ -n "$TOPIC_MODEL" && "$TOPIC_MODEL" != "__DEFAULT__" ]]; then
+  TOPIC_MODEL_ARGS+=(--model "$TOPIC_MODEL")
+  TOPIC_MODEL_LABEL="$TOPIC_MODEL"
 fi
+
+POST_MODEL_ARGS=()
+POST_MODEL_LABEL="agy 기본 모델"
+if [[ -n "$POST_MODEL" && "$POST_MODEL" != "__DEFAULT__" ]]; then
+  POST_MODEL_ARGS+=(--model "$POST_MODEL")
+  POST_MODEL_LABEL="$POST_MODEL"
+fi
+
+MODEL_LABEL="발굴:${TOPIC_MODEL_LABEL} / 작성:${POST_MODEL_LABEL}"
+log "모델 설정 — 주제 발굴: ${TOPIC_MODEL_LABEL} | 글 작성: ${POST_MODEL_LABEL}"
 
 EFFORT_ARGS=()
 if [[ -n "$AGY_EFFORT" && "$AGY_EFFORT" != "__DEFAULT__" ]]; then
@@ -158,6 +173,8 @@ finalize_and_push() {
     --requested-count "$POSTS_PER_DAY" \
     --post-ids "$post_ids_csv" \
     --model "$MODEL_LABEL" \
+    --topic-model "$TOPIC_MODEL_LABEL" \
+    --post-model "$POST_MODEL_LABEL" \
     --message "$message" \
     "${usage_args[@]}"
 
@@ -213,7 +230,7 @@ if ! agy \
   --output-format json \
   --json-schema "$WORKDIR/repo/${TOPIC_SCHEMA}" \
   --print-timeout "$TOPIC_TIMEOUT" \
-  "${MODEL_ARGS[@]}" \
+  "${TOPIC_MODEL_ARGS[@]}" \
   "${EFFORT_ARGS[@]}" \
   -p "$(cat "$TOPIC_PROMPT_FILE")" > "$TOPIC_RAW_FILE" 2> "$WORKDIR/topic_stderr.log"; then
   ERR_MSG="주제 발굴 실패: $(tail -n 5 "$WORKDIR/topic_stderr.log" | tr '\n' ' ')"
@@ -280,7 +297,7 @@ for topic_file in "$WORKDIR"/topics/topic_*.json; do
       --output-format json \
       --json-schema "$WORKDIR/repo/${POST_SCHEMA}" \
       --print-timeout "$POST_TIMEOUT" \
-      "${MODEL_ARGS[@]}" \
+      "${POST_MODEL_ARGS[@]}" \
       "${EFFORT_ARGS[@]}" \
       -p "$(cat "$POST_PROMPT_FILE")" > "$POST_RAW_FILE" 2> "$WORKDIR/post_stderr.log"; then
       log "  ↳ agy 호출 실패 (시도 ${ATTEMPT}): $(tail -n 3 "$WORKDIR/post_stderr.log" | tr '\n' ' ')"
@@ -298,7 +315,7 @@ for topic_file in "$WORKDIR"/topics/topic_*.json; do
         --blog "$BLOG_ID" \
         --post-json "$POST_CLEAN_FILE" \
         --topic-json "$topic_file" \
-        --model "$MODEL_LABEL" \
+        --model "$POST_MODEL_LABEL" \
         --check-only >/dev/null 2>&1; then
         log "  ↳ 분량 미달 감지 -> 보강 재시도 진행"
         continue
@@ -309,7 +326,7 @@ for topic_file in "$WORKDIR"/topics/topic_*.json; do
       --blog "$BLOG_ID" \
       --post-json "$POST_CLEAN_FILE" \
       --topic-json "$topic_file" \
-      --model "$MODEL_LABEL")"
+      --model "$POST_MODEL_LABEL")"
 
     POST_ID="$(python3 -c 'import json; print(json.loads("""'"$RESULT_JSON"'""")["post_id"])')"
     CHAR_CNT="$(python3 -c 'import json; print(json.loads("""'"$RESULT_JSON"'""")["char_count_total"])')"

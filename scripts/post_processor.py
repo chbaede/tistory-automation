@@ -800,6 +800,8 @@ def cmd_record_run(args: argparse.Namespace) -> None:
         "avg_seo_score": round(sum(scores_list) / len(scores_list)) if scores_list else 0,
         "token_usage": token_usage,
         "model": args.model or "agy 기본 모델",
+        "topic_model": args.topic_model or "",
+        "post_model": args.post_model or "",
         "host": args.host or os.uname().nodename,
         "message": args.message or "",
     }
@@ -931,6 +933,8 @@ def main() -> None:
     p_run.add_argument("--requested-count", type=int, default=3)
     p_run.add_argument("--post-ids", default="")
     p_run.add_argument("--model", default="")
+    p_run.add_argument("--topic-model", default="")
+    p_run.add_argument("--post-model", default="")
     p_run.add_argument("--host", default="")
     p_run.add_argument("--message", default="")
     p_run.add_argument("--usage-json", default="")

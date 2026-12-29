@@ -47,18 +47,21 @@
       "topic_schema": "schemas/en-topics.schema.json",
       "post_schema": "schemas/en-post.schema.json",
       "categories": [
-        "Visa & Travel Entry",
-        "Tax & Payroll",
-        "Housing & Consumer",
-        "Labor & Pension",
-        "Green & EV Incentives",
-        "Subsidies & Benefits"
+        "US Policy",
+        "UK Policy",
+        "EU Policy",
+        "Visa & Travel Rules",
+        "Tax, Labor & Pensions",
+        "Housing & Consumer Rights",
+        "Green & EV Incentives"
       ]
     }
   ],
   "generation": {
     "min_chars_total": 4000,
     "max_retries_per_post": 1,
+    "topic_model": "gemini-4-neon-high",
+    "post_model": "gemini-4-neon-medium",
     "agy_model": "gemini-4-neon-medium",
     "agy_effort": "",
     "topic_timeout": "240s",

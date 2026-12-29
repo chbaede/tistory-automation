@@ -32,17 +32,13 @@
     "category": {
       "type": "string",
       "enum": [
-        "Visa & Travel Entry",
-        "Tax & Payroll",
-        "Housing & Consumer",
-        "Labor & Pension",
-        "Green & EV Incentives",
-        "Subsidies & Benefits",
         "US Policy",
         "UK Policy",
         "EU Policy",
-        "Visa & Immigration",
-        "Tax & Credits"
+        "Visa & Travel Rules",
+        "Tax, Labor & Pensions",
+        "Housing & Consumer Rights",
+        "Green & EV Incentives"
       ]
     },
     "main_keyword": { "type": "string" },
