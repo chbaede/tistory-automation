@@ -637,18 +637,55 @@ def cmd_process_post(args: argparse.Namespace) -> None:
     ko_summary = raw_post.get("koSummary") if lang == "en" else None
     summary_bullets = (ko_summary.get("bullets", [])[:5] if isinstance(ko_summary, dict) else []) or raw_post.get("summary_bullets", [])
 
+    region_val = raw_post.get("region") or topic.get("region") or ("KR" if lang == "ko" else "GLOBAL")
+    title_val = raw_post["title"].strip()
+    alt_titles_val = [t.strip() for t in raw_post.get("alt_titles", []) if str(t).strip()]
+    yt_shorts = raw_post.get("youtube_shorts") if lang == "en" else None
+    threads_post = raw_post.get("threads_post") if lang == "en" else None
+
+    if lang == "en":
+        region_patterns = {
+            "US": r"\b(?:U\.?S\.?A?\.?|United States|American?)\b",
+            "UK": r"\b(?:U\.?K\.?|United Kingdom|Britain|British|England|Scotland|Wales)\b",
+            "EU": r"\b(?:EU|Europe|European|Germany|German|France|French|Netherlands|Dutch|Spain|Spanish|Italy|Italian|Ireland|Irish|Austria|Belgium|Poland|Sweden|Denmark|Portugal|Finland|Greece|Czech)\b",
+        }
+        region_flag_map = {"US": "🇺🇸", "UK": "🇬🇧", "EU": "🇪🇺"}
+
+        def ensure_region_in_title(t: str, reg: str) -> str:
+            pat = region_patterns.get(reg)
+            if not t or not pat or re.search(pat, t, re.IGNORECASE):
+                return t
+            m_year = re.match(r"^((?:19|20)\d{2})\s+(.*)$", t)
+            if m_year:
+                return f"{m_year.group(1)} {reg} {m_year.group(2)}"
+            return f"{reg} {t}"
+
+        title_val = ensure_region_in_title(title_val, region_val)
+        alt_titles_val = [ensure_region_in_title(t, region_val) for t in alt_titles_val]
+
+        if isinstance(threads_post, dict) and threads_post.get("body"):
+            body_txt = str(threads_post["body"]).strip()
+            flag_emoji = ""
+            if isinstance(yt_shorts, dict) and yt_shorts.get("flag"):
+                flag_emoji = str(yt_shorts["flag"]).strip()
+            if not flag_emoji:
+                flag_emoji = region_flag_map.get(region_val, "")
+            starts_with_flag = len(body_txt) >= 2 and (0x1F1E6 <= ord(body_txt[0]) <= 0x1F1FF) and (0x1F1E6 <= ord(body_txt[1]) <= 0x1F1FF)
+            if flag_emoji and not starts_with_flag:
+                threads_post = {**threads_post, "body": f"{flag_emoji} {body_txt}"}
+
     post_record = {
         "id": post_id,
         "blog": blog_id,
         "blog_title": blog_cfg.get("title", blog_id),
         "lang": lang,
-        "region": raw_post.get("region") or topic.get("region") or ("KR" if lang == "ko" else "GLOBAL"),
+        "region": region_val,
         "created_at": now.isoformat(timespec="seconds"),
         "date": date_str,
-        "policy_name": topic.get("policy_name") or raw_post.get("main_keyword") or raw_post.get("title"),
+        "policy_name": topic.get("policy_name") or raw_post.get("main_keyword") or title_val,
         "category": raw_post.get("category") or topic.get("category") or (blog_cfg.get("categories") or ["일반"])[0],
-        "title": raw_post["title"].strip(),
-        "alt_titles": [t.strip() for t in raw_post.get("alt_titles", []) if str(t).strip()],
+        "title": title_val,
+        "alt_titles": alt_titles_val,
         "meta_description": raw_post.get("meta_description", "").strip(),
         "main_keyword": raw_post.get("main_keyword", "").strip(),
         "sub_keywords": raw_post.get("sub_keywords", []),
@@ -665,10 +702,8 @@ def cmd_process_post(args: argparse.Namespace) -> None:
     }
     if ko_summary:
         post_record["koSummary"] = ko_summary
-    yt_shorts = raw_post.get("youtube_shorts") if lang == "en" else None
     if yt_shorts:
         post_record["youtube_shorts"] = yt_shorts
-    threads_post = raw_post.get("threads_post") if lang == "en" else None
     if threads_post:
         post_record["threads_post"] = threads_post
 

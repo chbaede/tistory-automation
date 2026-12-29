@@ -58,7 +58,7 @@ Wrap the entire article in a single container so it renders cleanly on any Tisto
 - **Google AdSense Integration & Policy Compliance**:
   - The post-processor automatically replaces the 3 markers with the exact Google AdSense units (`ca-pub-6854824605420161`: Display slot `9426228178` x2 + bottom Multiplex slot `3998220215` x1) — identical to the Korean blog.
   - Never disguise ads as buttons/menus or write click-inducing copy (*"click the ad below"*, *"check the banner"*).
-- **Titles & Tags**: `title` (45–68 chars, year + main keyword up front), `alt_titles` (2–3), `tags` (8–10, no `#`).
+- **Titles & Tags**: `title` (45–68 chars, year + country/region + main keyword up front), `alt_titles` (2–3), `tags` (8–10, no `#`). **Country/Region Required in Title**: `title` and every `alt_titles` item MUST explicitly include the country or region name (e.g., `US`, `UK`, `EU`, or the specific European country such as `Germany`, `France`, `Netherlands`) — e.g., `2027 US IRS Tax Brackets & 401(k) Limits`, `2027 UK Skilled Worker Visa Rules`, `2027 EU ETIAS Travel Rules`, `2027 Germany EU Blue Card Salary Threshold`. Never omit `US` when writing about US agencies like IRS, SSA, or USCIS.
 
 ---
 
@@ -95,7 +95,7 @@ Simultaneously generate a **6-card vertical YouTube Shorts script** (`youtube_sh
 
 ## 4. Threads Carousel Post (`threads_post`)
 Simultaneously generate an independent **Meta Threads post** (`threads_post`) to accompany the 6 generated card images (`card_1.png`–`card_6.png`):
-- `body`: A crisp, conversational **2–3 line English summary** (under 340 characters, separated by line breaks). Highlight the single biggest number/change, invite readers to swipe through the 6 cards, and optionally mention `policy.yocto.co.kr` for the full breakdown. **Do NOT include hashtags in `body`.**
+- `body`: A crisp, conversational **2–3 line English summary** (under 340 characters, separated by line breaks). **MUST start the very first line with the matching country/region flag emoji followed by a space** (same emoji as `youtube_shorts.flag`, e.g. `🇺🇸 `, `🇬🇧 `, `🇪🇺 `, `🇩🇪 `, `🇫🇷 `, `🇳🇱 `). Highlight the single biggest number/change, invite readers to swipe through the 6 cards, and optionally mention `policy.yocto.co.kr` for the full breakdown. **Do NOT include hashtags in `body`.**
 - `topic_tag`: **Exactly 1** concise Threads topic tag without `#` (1–3 words, e.g., `Germany Visa`, `UK Immigration`, `Social Security`, `UK Grants`, `US Taxes`).
 
 ---

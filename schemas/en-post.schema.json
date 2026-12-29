@@ -20,12 +20,16 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "title": { "type": "string" },
+    "title": {
+      "type": "string",
+      "description": "45-68 char SEO title that explicitly includes the country/region name (e.g. US, UK, EU, Germany, France)"
+    },
     "alt_titles": {
       "type": "array",
       "items": { "type": "string" },
       "minItems": 2,
-      "maxItems": 3
+      "maxItems": 3,
+      "description": "2-3 alternative SEO titles, each explicitly including the country/region name (e.g. US, UK, EU, Germany)"
     },
     "meta_description": { "type": "string" },
     "region": { "type": "string", "enum": ["US", "UK", "EU"] },
@@ -135,7 +139,7 @@
       "properties": {
         "body": {
           "type": "string",
-          "description": "Short 2-3 line English Threads caption for the 6-card carousel (under 360 chars, no hashtags inside body)"
+          "description": "Short 2-3 line English Threads caption for the 6-card carousel (under 360 chars, no hashtags inside body). MUST start with the matching country/region flag emoji (e.g. 🇺🇸, 🇬🇧, 🇪🇺, 🇩🇪) followed by a space."
         },
         "topic_tag": {
           "type": "string",
