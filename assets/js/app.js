@@ -3,6 +3,7 @@
 const STORAGE_KEY = "sid_published_posts_v1";
 const SKIPPED_STORAGE_KEY = "sid_skipped_posts_v1";
 const INSIGHT_STORAGE_KEY = "sid_en_insights_v1";
+const THEME_STORAGE_KEY = "sid_theme_v1";
 const VAULT_LOCAL_KEY = "sid_vault_pw_v1";
 const VAULT_SESSION_KEY = "sid_vault_pw_session_v1";
 const VAULT_ALG = "PBKDF2-SHA256+AES-256-CBC+HMAC-SHA256";
@@ -26,7 +27,7 @@ const state = {
   filterBlog: "all",
   filterQuery: "",
   filterCategory: "all",
-  filterStatus: "all",
+  filterStatus: "pending",
   publishedMap: loadPublishedMap(),
   skippedMap: loadSkippedMap(),
   insightMap: loadInsightMap(),
@@ -53,10 +54,54 @@ function isSkipped(postId) {
   return Boolean(state.skippedMap[postId]);
 }
 
+function getDbPostStatus(postId) {
+  const entry = state.postsIndex.find((p) => p.id === postId);
+  const st = entry?.status;
+  if (st === "published" || st === "skipped") return st;
+  return null;
+}
+
 function getPostStatus(postId) {
+  // 1순위: 데이터베이스(posts-index.json)에 저장된 상태
+  const dbStatus = getDbPostStatus(postId);
+  if (dbStatus) return dbStatus;
+  // 2순위: 브라우저 localStorage에 저장된 상태
   if (isPublished(postId)) return "published";
   if (isSkipped(postId)) return "skipped";
   return "pending";
+}
+
+function isEffectivePublished(postId) {
+  return getPostStatus(postId) === "published";
+}
+
+function isEffectiveSkipped(postId) {
+  return getPostStatus(postId) === "skipped";
+}
+
+function applyTheme(theme) {
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, next);
+  } catch {
+    // 무시
+  }
+  const deskBtn = document.getElementById("btn-theme-desktop");
+  const mobBtn = document.getElementById("btn-theme-mobile");
+  if (deskBtn) deskBtn.textContent = next === "dark" ? "☀️ 라이트 모드" : "🌙 다크 모드";
+  if (mobBtn) mobBtn.textContent = next === "dark" ? "☀️" : "🌙";
+}
+
+function initTheme() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem(THEME_STORAGE_KEY);
+  } catch {
+    saved = null;
+  }
+  const initial = saved || (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  applyTheme(initial);
 }
 
 function getStatusBadgeHtml(status) {
@@ -148,6 +193,10 @@ function isPublished(postId) {
 }
 
 function togglePublished(postId) {
+  if (getDbPostStatus(postId)) {
+    showToast("이 글의 상태는 데이터베이스에 확정 저장되어 있습니다.");
+    return;
+  }
   if (state.publishedMap[postId]) {
     delete state.publishedMap[postId];
     showToast("발행 대기 상태로 변경했습니다.");
@@ -166,6 +215,10 @@ function togglePublished(postId) {
 }
 
 function toggleSkipped(postId) {
+  if (getDbPostStatus(postId)) {
+    showToast("이 글의 상태는 데이터베이스에 확정 저장되어 있습니다.");
+    return;
+  }
   if (state.skippedMap[postId]) {
     delete state.skippedMap[postId];
     showToast("발행 제외를 해제해 대기 상태로 돌렸습니다.");
@@ -392,11 +445,13 @@ async function loadAllData() {
     renderUsage();
     renderRuns();
 
-    if (state.postsIndex.length > 0) {
+    const filteredInitial = getFilteredPosts();
+    const initialList = filteredInitial.length > 0 ? filteredInitial : state.postsIndex;
+    if (initialList.length > 0) {
       const targetId =
-        state.selectedPostId && state.postsIndex.some((p) => p.id === state.selectedPostId)
+        state.selectedPostId && initialList.some((p) => p.id === state.selectedPostId)
           ? state.selectedPostId
-          : state.postsIndex[0].id;
+          : initialList[0].id;
       const isDesktop = window.innerWidth > 960;
       if (isDesktop || state.selectedPostId) {
         await selectPost(targetId, false);
@@ -547,8 +602,8 @@ function getPublishRuns() {
 
 function renderStats() {
   const total = state.postsIndex.length;
-  const publishedCount = state.postsIndex.filter((p) => isPublished(p.id)).length;
-  const skippedCount = state.postsIndex.filter((p) => !isPublished(p.id) && isSkipped(p.id)).length;
+  const publishedCount = state.postsIndex.filter((p) => isEffectivePublished(p.id)).length;
+  const skippedCount = state.postsIndex.filter((p) => isEffectiveSkipped(p.id)).length;
   const pendingCount = total - publishedCount - skippedCount;
 
   document.getElementById("stat-total").textContent = `${total}편`;
@@ -1559,6 +1614,13 @@ function bindEvents() {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
   });
 
+  const toggleTheme = () => {
+    const cur = document.documentElement.getAttribute("data-theme") || "light";
+    applyTheme(cur === "dark" ? "light" : "dark");
+  };
+  document.getElementById("btn-theme-desktop")?.addEventListener("click", toggleTheme);
+  document.getElementById("btn-theme-mobile")?.addEventListener("click", toggleTheme);
+
   document.getElementById("btn-refresh")?.addEventListener("click", () => {
     loadAllData().then(() => showToast("최신 데이터를 다시 불러왔습니다."));
   });
@@ -1762,5 +1824,6 @@ async function initVaultAndBoot() {
   });
 }
 
+initTheme();
 bindEvents();
 initVaultAndBoot();

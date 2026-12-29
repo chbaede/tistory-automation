@@ -23,6 +23,108 @@
   --font-mono: "JetBrains Mono", "D2Coding", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+/* Night Mode (다크 모드) */
+[data-theme="dark"] {
+  --bg-canvas: #0B1120;
+  --bg-surface: #111827;
+  --bg-subtle: #1E293B;
+  --border: #263248;
+  --border-strong: #374763;
+  --ink-primary: #F1F5F9;
+  --ink-secondary: #CBD5E1;
+  --ink-muted: #94A3B8;
+  --accent-primary: #3B82F6;
+  --accent-primary-hover: #60A5FA;
+  --accent-soft: rgba(59, 130, 246, 0.18);
+  --accent-success: #34D399;
+  --accent-success-soft: rgba(16, 185, 129, 0.16);
+  --accent-warn: #FBBF24;
+  --accent-warn-soft: rgba(245, 158, 11, 0.16);
+  --accent-danger: #F87171;
+  --accent-danger-soft: rgba(239, 68, 68, 0.16);
+}
+
+[data-theme="dark"] .filter-bar,
+[data-theme="dark"] .workbench-header,
+[data-theme="dark"] .code-panel-head,
+[data-theme="dark"] .data-table th,
+[data-theme="dark"] .audit-metric,
+[data-theme="dark"] .copy-line-item,
+[data-theme="dark"] .usage-card,
+[data-theme="dark"] .insight-box,
+[data-theme="dark"] .shorts-cmd-card,
+[data-theme="dark"] .shorts-meta-pre {
+  background: #162033;
+}
+
+[data-theme="dark"] .post-item:hover {
+  background: #182338;
+}
+
+[data-theme="dark"] .ko-review-box {
+  background: #13213D;
+  border-color: #29447A;
+}
+
+[data-theme="dark"] .ko-review-title {
+  color: #93C5FD;
+}
+
+[data-theme="dark"] .ko-review-card {
+  background: #111827;
+  border-color: #263A63;
+}
+
+[data-theme="dark"] .lang-badge.ko {
+  background: rgba(59, 130, 246, 0.22);
+  color: #93C5FD;
+}
+
+[data-theme="dark"] .lang-badge.en {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6EE7B7;
+}
+
+[data-theme="dark"] .shorts-pill {
+  background: rgba(239, 68, 68, 0.22);
+  color: #FCA5A5;
+}
+
+[data-theme="dark"] .status-tag.skipped,
+[data-theme="dark"] .btn-skip-toggle.is-skipped {
+  background: #1E293B;
+  color: #94A3B8;
+  border-color: #334155;
+}
+
+[data-theme="dark"] .blog-tab.active {
+  background: var(--accent-primary);
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .preview-frame {
+  background: #FFFFFF;
+  color: #1E293B;
+  padding: 20px;
+  border-radius: var(--radius-sm);
+}
+
+[data-theme="dark"] .run-alert {
+  border-color: #7F1D1D;
+  color: #FECACA;
+}
+
+[data-theme="dark"] .run-alert-msg {
+  background: rgba(15, 23, 42, 0.7);
+  color: #FCA5A5;
+}
+
+[data-theme="dark"] .lock-input,
+[data-theme="dark"] .insight-textarea {
+  background: #0F172A;
+  color: var(--ink-primary);
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
 }

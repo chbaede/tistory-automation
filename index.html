@@ -100,6 +100,7 @@
           <a id="link-github-repo" href="https://github.com/chbaede/tistory-automation" target="_blank" rel="noopener noreferrer">GitHub</a>
         </div>
         <div class="robots-pill">검색엔진 차단 적용됨</div>
+        <button type="button" class="btn-ghost" id="btn-theme-desktop">🌙 다크 모드</button>
         <button type="button" class="btn-ghost" id="btn-lock-desktop" hidden>대시보드 잠금 (로그아웃)</button>
       </div>
     </aside>
@@ -112,6 +113,7 @@
       </div>
       <div class="mobile-header-actions">
         <a class="btn-chip" id="link-mobile-write" href="https://smartinfo-desk.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">글쓰기</a>
+        <button class="btn-chip" id="btn-theme-mobile" type="button" aria-label="테마 전환">🌙</button>
         <button class="btn-chip" id="btn-refresh-mobile" type="button">새로고침</button>
         <button class="btn-chip" id="btn-lock-mobile" type="button" hidden>잠금</button>
       </div>
@@ -164,8 +166,8 @@
                   <option value="all">전체 카테고리</option>
                 </select>
                 <div class="segmented" role="group" aria-label="발행 상태 필터">
-                  <button type="button" class="seg-btn active" data-status="all">전체</button>
-                  <button type="button" class="seg-btn" data-status="pending">대기</button>
+                  <button type="button" class="seg-btn" data-status="all">전체</button>
+                  <button type="button" class="seg-btn active" data-status="pending">대기</button>
                   <button type="button" class="seg-btn" data-status="published">완료</button>
                   <button type="button" class="seg-btn" data-status="skipped">제외</button>
                 </div>

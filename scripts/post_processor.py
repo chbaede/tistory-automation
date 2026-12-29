@@ -224,6 +224,21 @@ def extract_plain_text(html_content: str) -> str:
     return text
 
 
+def korean_keyword_present(keyword: str, text: str) -> bool:
+    if not keyword or not text:
+        return False
+    norm_text = re.sub(r"\s+", "", text)
+    norm_kw = re.sub(r"\s+", "", keyword)
+    if norm_kw in norm_text:
+        return True
+    # 공백·조사("2027" vs "2027년") 차이를 허용하는 핵심 토큰 기반 매칭
+    tokens = [re.sub(r"년$", "", t) for t in re.split(r"\s+", keyword.strip()) if len(t) >= 2]
+    if not tokens:
+        return False
+    matched = sum(1 for t in tokens if t in norm_text)
+    return matched >= max(1, len(tokens) - 1) and (matched / len(tokens)) >= 0.7
+
+
 def audit_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, Any]) -> dict[str, Any]:
     plain_text = extract_plain_text(html_with_ads)
     char_total = len(plain_text)
@@ -233,7 +248,13 @@ def audit_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, Any
     h2_count = len(re.findall(r"<h2\b", html_with_ads, flags=re.IGNORECASE))
     h3_count = len(re.findall(r"<h3\b", html_with_ads, flags=re.IGNORECASE))
     has_table = bool(re.search(r"<table\b", html_with_ads, flags=re.IGNORECASE))
-    has_faq = bool(re.search(r"FAQ|자주\s*묻는\s*질문|Q\.", plain_text, flags=re.IGNORECASE))
+    has_faq = bool(
+        re.search(
+            r"FAQ|자주\s*묻는\s*질문|많이\s*(?:묻는|헷갈리는)\s*질문|Q\d*\.",
+            plain_text,
+            flags=re.IGNORECASE,
+        )
+    )
     has_official_links = bool(re.search(r"<a\s+[^>]*href=[\"']https?://", html_with_ads, flags=re.IGNORECASE))
 
     ad_cfg = settings.get("adsense", {})
@@ -247,8 +268,8 @@ def audit_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, Any
     meta_desc = post.get("meta_description", "")
     tags = post.get("tags", [])
 
-    kw_in_title = bool(main_kw and main_kw.replace(" ", "") in title.replace(" ", ""))
-    kw_in_intro = bool(main_kw and main_kw.replace(" ", "") in plain_text[:260].replace(" ", ""))
+    kw_in_title = korean_keyword_present(main_kw, title)
+    kw_in_intro = korean_keyword_present(main_kw, plain_text[:320])
     cliches_found = [p for p in AI_CLICHE_PHRASES if p in plain_text]
     policy_flags = [p for p in ADSENSE_VIOLATION_PHRASES if p in plain_text]
 
@@ -657,11 +678,15 @@ def cmd_process_post(args: argparse.Namespace) -> None:
             sys.exit(2)
         return
 
+    index_data = load_json(INDEX_PATH, {"updated_at": "", "total_posts": 0, "posts": []})
+    existing_entry = next((p for p in index_data.get("posts", []) if p.get("id") == post_id), None)
+    preserved_status = existing_entry.get("status", "pending") if existing_entry else "pending"
+    post_record["status"] = preserved_status
     save_json(POSTS_DIR / f"{post_id}.json", post_record)
 
-    index_data = load_json(INDEX_PATH, {"updated_at": "", "total_posts": 0, "posts": []})
     index_entry = {
         "id": post_id,
+        "status": preserved_status,
         "blog": blog_id,
         "blog_title": blog_cfg.get("title", blog_id),
         "lang": lang,
