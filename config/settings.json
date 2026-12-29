@@ -64,7 +64,7 @@
     "post_model": "gemini-4-neon-medium",
     "agy_model": "gemini-4-neon-medium",
     "agy_effort": "",
-    "topic_timeout": "240s",
+    "topic_timeout": "360s",
     "post_timeout": "480s",
     "cleanup_server_temp": true
   },
