@@ -774,16 +774,20 @@ def cmd_record_run(args: argparse.Namespace) -> None:
             chars_list.append(p["audit"].get("char_count_total", 0))
             scores_list.append(p["audit"].get("seo_score", 0))
 
-    token_usage = None
-    if args.usage_json:
-        upath = Path(args.usage_json)
+    def load_usage_arg(raw_arg: str) -> Any:
+        if not raw_arg:
+            return None
+        upath = Path(raw_arg)
         if upath.exists():
-            token_usage = load_json(upath, None)
-        else:
-            try:
-                token_usage = json.loads(args.usage_json)
-            except Exception:
-                token_usage = None
+            return load_json(upath, None)
+        try:
+            return json.loads(raw_arg)
+        except Exception:
+            return None
+
+    token_usage = load_usage_arg(args.usage_json)
+    topic_token_usage = load_usage_arg(args.topic_usage_json)
+    post_token_usage = load_usage_arg(args.post_usage_json)
 
     run_entry = {
         "run_id": args.run_id or now.strftime("run-%Y%m%d-%H%M%S"),
@@ -799,6 +803,8 @@ def cmd_record_run(args: argparse.Namespace) -> None:
         "avg_chars": round(sum(chars_list) / len(chars_list)) if chars_list else 0,
         "avg_seo_score": round(sum(scores_list) / len(scores_list)) if scores_list else 0,
         "token_usage": token_usage,
+        "topic_token_usage": topic_token_usage,
+        "post_token_usage": post_token_usage,
         "model": args.model or "agy 기본 모델",
         "topic_model": args.topic_model or "",
         "post_model": args.post_model or "",
@@ -938,6 +944,8 @@ def main() -> None:
     p_run.add_argument("--host", default="")
     p_run.add_argument("--message", default="")
     p_run.add_argument("--usage-json", default="")
+    p_run.add_argument("--topic-usage-json", default="")
+    p_run.add_argument("--post-usage-json", default="")
     p_run.set_defaults(func=cmd_record_run)
 
     p_sum = sub.add_parser("sum-usage")

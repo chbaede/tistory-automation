@@ -1459,11 +1459,16 @@ function renderRuns() {
         const perPost = Math.round(totalTok / genCnt);
         const lvlCls = perPost < 45000 ? "low" : perPost <= 80000 ? "mid" : "high";
         const lvlTxt = perPost < 45000 ? "절약" : perPost <= 80000 ? "적정" : "높음";
-        const sub = [
-          `편당 ${perPost.toLocaleString("ko-KR")}`,
-          `입력 ${Number(tu.input_tokens || 0).toLocaleString("ko-KR")}`,
-          `출력 ${Number(tu.output_tokens || 0).toLocaleString("ko-KR")}`,
-        ].join(" · ");
+        const tTok = Number(r.topic_token_usage?.total_tokens || 0);
+        const pTok = Number(r.post_token_usage?.total_tokens || 0);
+        const sub =
+          tTok > 0 || pTok > 0
+            ? `발굴 ${tTok.toLocaleString("ko-KR")} · 작성 ${pTok.toLocaleString("ko-KR")} (편당 ${perPost.toLocaleString("ko-KR")})`
+            : [
+                `편당 ${perPost.toLocaleString("ko-KR")}`,
+                `입력 ${Number(tu.input_tokens || 0).toLocaleString("ko-KR")}`,
+                `출력 ${Number(tu.output_tokens || 0).toLocaleString("ko-KR")}`,
+              ].join(" · ");
         tokenHtml = `<strong>${totalTok.toLocaleString("ko-KR")}</strong><span class="token-level ${lvlCls}">${lvlTxt}</span><div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${sub}</div>`;
       }
       const modelHtml =

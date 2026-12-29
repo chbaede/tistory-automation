@@ -145,7 +145,8 @@ if [[ -n "$AGY_EFFORT" && "$AGY_EFFORT" != "__DEFAULT__" ]]; then
   EFFORT_ARGS+=(--effort "$AGY_EFFORT")
 fi
 
-RAW_USAGE_FILES=()
+TOPIC_USAGE_FILES=()
+POST_USAGE_FILES=()
 
 finalize_and_push() {
   local status="$1"
@@ -156,10 +157,23 @@ finalize_and_push() {
   duration=$((end_epoch - START_EPOCH))
 
   local usage_args=()
-  if (( ${#RAW_USAGE_FILES[@]} > 0 )); then
-    python3 scripts/post_processor.py sum-usage --output "$WORKDIR/run_usage.json" "${RAW_USAGE_FILES[@]}" || true
+  local all_usage_files=("${TOPIC_USAGE_FILES[@]}" "${POST_USAGE_FILES[@]}")
+  if (( ${#all_usage_files[@]} > 0 )); then
+    python3 scripts/post_processor.py sum-usage --output "$WORKDIR/run_usage.json" "${all_usage_files[@]}" || true
     if [[ -f "$WORKDIR/run_usage.json" ]]; then
       usage_args+=(--usage-json "$WORKDIR/run_usage.json")
+    fi
+  fi
+  if (( ${#TOPIC_USAGE_FILES[@]} > 0 )); then
+    python3 scripts/post_processor.py sum-usage --output "$WORKDIR/topic_usage.json" "${TOPIC_USAGE_FILES[@]}" || true
+    if [[ -f "$WORKDIR/topic_usage.json" ]]; then
+      usage_args+=(--topic-usage-json "$WORKDIR/topic_usage.json")
+    fi
+  fi
+  if (( ${#POST_USAGE_FILES[@]} > 0 )); then
+    python3 scripts/post_processor.py sum-usage --output "$WORKDIR/post_usage.json" "${POST_USAGE_FILES[@]}" || true
+    if [[ -f "$WORKDIR/post_usage.json" ]]; then
+      usage_args+=(--post-usage-json "$WORKDIR/post_usage.json")
     fi
   fi
 
@@ -238,7 +252,7 @@ if ! agy \
   finalize_and_push "failed" "" "$ERR_MSG"
   exit 1
 fi
-RAW_USAGE_FILES+=("$TOPIC_RAW_FILE")
+TOPIC_USAGE_FILES+=("$TOPIC_RAW_FILE")
 
 if ! python3 scripts/post_processor.py extract-json --input "$TOPIC_RAW_FILE" --output "$TOPIC_CLEAN_FILE"; then
   ERR_MSG="주제 발굴 JSON 파싱 실패"
@@ -264,9 +278,11 @@ log "주제 ${FOUND_COUNT}개 선정 완료."
 # Step 2: 글 작성 및 후처리
 GENERATED_IDS=()
 FAIL_NOTES=()
+TOPIC_IDX=0
 
 for topic_file in "$WORKDIR"/topics/topic_*.json; do
   [[ -f "$topic_file" ]] || continue
+  TOPIC_IDX=$((TOPIC_IDX + 1))
   POLICY_NAME="$(python3 -c 'import json; print(json.load(open("'"$topic_file"'", encoding="utf-8")).get("policy_name", "Unknown"))')"
   log "2단계: 글 작성 시작 — ${POLICY_NAME}"
 
@@ -276,9 +292,9 @@ for topic_file in "$WORKDIR"/topics/topic_*.json; do
 
   while (( ATTEMPT < MAX_ATTEMPTS )); do
     ATTEMPT=$((ATTEMPT + 1))
-    POST_PROMPT_FILE="$WORKDIR/post_prompt_${ATTEMPT}.txt"
-    POST_RAW_FILE="$WORKDIR/post_raw_${ATTEMPT}.json"
-    POST_CLEAN_FILE="$WORKDIR/post_clean_${ATTEMPT}.json"
+    POST_PROMPT_FILE="$WORKDIR/post_prompt_${TOPIC_IDX}_${ATTEMPT}.txt"
+    POST_RAW_FILE="$WORKDIR/post_raw_${TOPIC_IDX}_${ATTEMPT}.json"
+    POST_CLEAN_FILE="$WORKDIR/post_clean_${TOPIC_IDX}_${ATTEMPT}.json"
 
     RETRY_FLAG=()
     if (( ATTEMPT > 1 )); then
@@ -303,7 +319,7 @@ for topic_file in "$WORKDIR"/topics/topic_*.json; do
       log "  ↳ agy 호출 실패 (시도 ${ATTEMPT}): $(tail -n 3 "$WORKDIR/post_stderr.log" | tr '\n' ' ')"
       continue
     fi
-    RAW_USAGE_FILES+=("$POST_RAW_FILE")
+    POST_USAGE_FILES+=("$POST_RAW_FILE")
 
     if ! python3 scripts/post_processor.py extract-json --input "$POST_RAW_FILE" --output "$POST_CLEAN_FILE"; then
       log "  ↳ JSON 추출 실패 (시도 ${ATTEMPT})"
