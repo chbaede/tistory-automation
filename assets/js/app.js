@@ -1441,7 +1441,7 @@ function renderRuns() {
   const publishRuns = getPublishRuns();
   const tbody = document.getElementById("runs-tbody");
   if (!publishRuns.length) {
-    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">아직 기록된 글 생성 실행 이력이 없습니다.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">아직 기록된 글 생성 실행 이력이 없습니다.</td></tr>`;
     return;
   }
 
@@ -1454,15 +1454,19 @@ function renderRuns() {
       const tu = r.token_usage;
       let tokenHtml = "-";
       if (tu && Number(tu.total_tokens || 0) > 0) {
+        const totalTok = Number(tu.total_tokens);
+        const genCnt = Math.max(1, Number(r.generated_count || 1));
+        const perPost = Math.round(totalTok / genCnt);
+        const lvlCls = perPost < 45000 ? "low" : perPost <= 80000 ? "mid" : "high";
+        const lvlTxt = perPost < 45000 ? "절약" : perPost <= 80000 ? "적정" : "높음";
         const sub = [
+          `편당 ${perPost.toLocaleString("ko-KR")}`,
           `입력 ${Number(tu.input_tokens || 0).toLocaleString("ko-KR")}`,
           `출력 ${Number(tu.output_tokens || 0).toLocaleString("ko-KR")}`,
-          tu.thinking_tokens ? `추론 ${Number(tu.thinking_tokens).toLocaleString("ko-KR")}` : "",
-        ]
-          .filter(Boolean)
-          .join(" · ");
-        tokenHtml = `<strong>${Number(tu.total_tokens).toLocaleString("ko-KR")}</strong><div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${sub}</div>`;
+        ].join(" · ");
+        tokenHtml = `<strong>${totalTok.toLocaleString("ko-KR")}</strong><span class="token-level ${lvlCls}">${lvlTxt}</span><div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${sub}</div>`;
       }
+      const modelHtml = `<span class="model-pill">${escapeHtml(r.model || "agy 기본 모델")}</span>`;
       const msgHtml =
         r.status === "failed" || r.status === "partial"
           ? `<div class="run-err-msg">${escapeHtml(r.message || "-")}</div><button type="button" class="btn-ghost" style="margin-top:6px;padding:4px 8px;font-size:12px;" data-copy-run-idx="${idx}">오류 복사</button>`
@@ -1475,6 +1479,7 @@ function renderRuns() {
           <td>${r.generated_count ?? 0} / ${r.requested_count ?? 0}편</td>
           <td>${r.avg_chars ? `${Number(r.avg_chars).toLocaleString("ko-KR")}자` : "-"}</td>
           <td>${r.avg_seo_score ? `${r.avg_seo_score}점` : "-"}</td>
+          <td>${modelHtml}</td>
           <td>${tokenHtml}</td>
           <td>${r.duration_sec ? `${r.duration_sec}초` : "-"}</td>
           <td>${msgHtml}</td>

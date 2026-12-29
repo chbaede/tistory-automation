@@ -33,9 +33,9 @@ Wrap the entire article in a single container so it renders cleanly on any Tisto
 
 ### Exact Section Flow
 1. **Opening Hook (2 short paragraphs)**: State the exact policy change, **why it matters right now as of {{TODAY_DATE}}**, and who is immediately affected within the first 100 words, naturally including `{{MAIN_KEYWORD}}`.
-2. **TL;DR — 3 Key Takeaways Box**: Styled callout box (`background: #f8fafc; border-left: 4px solid #1d4ed8; padding: 18px 20px; border-radius: 0 8px 8px 0; margin: 22px 0;`) with 3 crisp bullet points.
+2. **TL;DR — 3 Key Takeaways + Quick-Jump Table of Contents**: Styled callout box with 3 crisp bullet points followed by a compact anchor-linked TOC (`<a href="#sec-1">...</a>` matching `id="sec-1"` on each `<h2>`) to boost Google jump-link sitelinks and dwell time.
 3. `<!-- AD_SLOT_DISPLAY_1 -->`
-4. **`<h2>Before vs. After: What Actually Changed</h2>`**: Responsive `<div style="overflow-x:auto;"><table ...>` comparing `Aspect | Previous Rule | New Rule ({{TODAY_YEAR}})` followed by plain-English commentary.
+4. **`<h2 id="sec-1">Before vs. After: What Actually Changed</h2>`**: Responsive `<div style="overflow-x:auto;"><table ...>` comparing `Aspect | Previous Rule | New Rule ({{TODAY_YEAR}})` followed by plain-English commentary and at least 2 concrete dollar/pound/euro worked examples.
 5. **`<h2>Eligibility: Who Qualifies (and Who Doesn't)</h2>`**: Clear bullet checklist of income/residency/age/vehicle/visa criteria + warning callout box (`background: #fffbeb; border-left: 4px solid #d97706;`) with 2–3 common disqualification traps.
 6. `<!-- AD_SLOT_DISPLAY_2 -->`
 7. **`<h2>Key Dates & How to Apply</h2>`**: Exact effective dates, deadlines, required documents, and numbered `<ol>` step-by-step instructions referencing the official portal.
