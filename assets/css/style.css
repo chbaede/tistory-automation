@@ -1127,10 +1127,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 /* 뷰 전환 */
 .view {
   display: none;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .view.active {
   display: block;
+}
+
+code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .section-head {
@@ -1693,6 +1700,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 18px 20px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .panel h3 {
@@ -1802,6 +1811,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   margin-bottom: 18px;
 }
 
+.guide-step {
+  min-width: 0;
+  overflow: hidden;
+}
+
 .guide-step .step-num {
   display: inline-block;
   font-size: 12px;
@@ -1824,6 +1838,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: #111827;
   border-radius: var(--radius-sm);
   padding: 12px 62px 12px 12px;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .cmd-box pre {
@@ -1832,7 +1848,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 12px;
   color: #E5E7EB;
   overflow-x: auto;
+  max-width: 100%;
   line-height: 1.55;
+  -webkit-overflow-scrolling: touch;
 }
 
 .btn-copy-mini {
@@ -1994,6 +2012,69 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .main-area {
     padding: 12px 12px 24px;
     gap: 12px;
+    overflow-x: hidden;
+  }
+
+  .section-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .section-head h2 {
+    font-size: 17.5px;
+    line-height: 1.35;
+    word-break: keep-all;
+  }
+
+  .section-head p {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .panel {
+    padding: 14px;
+  }
+
+  .guide-step h3 {
+    font-size: 15px;
+    line-height: 1.35;
+  }
+
+  .guide-step p {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .cmd-box {
+    padding: 10px 52px 10px 10px;
+  }
+
+  .cmd-box pre {
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .code-panel-head {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+  }
+
+  .file-path {
+    font-size: 12px;
+    word-break: break-all;
+  }
+
+  .code-view {
+    padding: 12px;
+    font-size: 11.5px;
+  }
+
+  .subtab {
+    font-size: 12.5px;
+    padding: 9px 10px;
   }
 
   .status-strip {
