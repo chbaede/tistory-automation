@@ -931,7 +931,7 @@ function renderBlogFilterTabs() {
 function getPostRegion(post) {
   const raw = String(post?.region || "").trim().toUpperCase();
   const text = `${post?.id || ""} ${post?.title || ""} ${post?.policy_name || ""}`.toLowerCase();
-  if (raw === "DE" || /\b(?:germany|german|deutschland|blue[- ]card|mindestlohn|minijob)\b/i.test(text)) {
+  if (raw === "DE" || /\b(?:germany|german|deutschland|mindestlohn|minijob)\b/i.test(text)) {
     return "DE";
   }
   if (raw === "US" || raw === "UK" || raw === "EU") return raw;
@@ -1060,6 +1060,72 @@ function getPublishRuns() {
   });
 }
 
+function getNextScheduledRuns() {
+  const tz = state.settings?.cron?.timezone || "Europe/Berlin";
+  const now = new Date();
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: tz,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value])
+  );
+  const nowMin = Number(parts.hour || 0) * 60 + Number(parts.minute || 0);
+
+  return getBlogs()
+    .map((b) => {
+      const m = String(b.cron_schedule || "").trim().match(/^(\d{1,2})\s+(\d{1,2})\s+\*\s+\*\s+\*$/);
+      if (!m) return null;
+      const cronMin = Number(m[1]);
+      const cronHour = Number(m[2]);
+      const targetMin = cronHour * 60 + cronMin;
+      const isToday = targetMin > nowMin;
+      const diffMin = isToday ? targetMin - nowMin : 1440 - nowMin + targetMin;
+      const hh = Math.floor(diffMin / 60);
+      const mm = diffMin % 60;
+      const countdown = hh > 0 ? `${hh}시간 ${mm}분 후` : `${Math.max(1, mm)}분 후`;
+      const timeStr = `${String(cronHour).padStart(2, "0")}:${String(cronMin).padStart(2, "0")}`;
+      return {
+        blogId: b.id,
+        title: b.title,
+        postsPerDay: b.posts_per_day || 3,
+        timeStr,
+        dayLabel: isToday ? "오늘" : "내일",
+        diffMin,
+        countdown,
+        tz,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.diffMin - b.diffMin);
+}
+
+function renderNextRunsStrip() {
+  const el = document.getElementById("next-runs-strip");
+  if (!el) return;
+  const upcoming = getNextScheduledRuns();
+  if (!upcoming.length) {
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
+  el.innerHTML = upcoming
+    .map(
+      (u) => `
+      <div class="next-run-chip">
+        <span class="next-run-dot"></span>
+        <strong>${escapeHtml(u.title)}</strong>
+        <span>${u.dayLabel} ${u.timeStr} (독일 시간)</span>
+        <span class="next-run-meta">${u.postsPerDay}편 예정 · ${escapeHtml(u.countdown)}</span>
+      </div>
+    `
+    )
+    .join("");
+}
+
 function renderStats() {
   const total = state.postsIndex.length;
   const publishedCount = state.postsIndex.filter((p) => isEffectivePublished(p.id)).length;
@@ -1122,17 +1188,23 @@ function renderStats() {
   }
 
   const publishRuns = getPublishRuns();
+  const upcomingRuns = getNextScheduledRuns();
+  const nextRun = upcomingRuns[0] || null;
   const lastRunEl = document.getElementById("stat-last-run");
   lastRunEl.classList.remove("danger", "warn", "success");
+  const nextLineHtml = nextRun
+    ? `<div class="stat-next-run">다음: ${nextRun.dayLabel} ${nextRun.timeStr} ${escapeHtml(nextRun.title)} (${escapeHtml(nextRun.countdown)})</div>`
+    : "";
   if (publishRuns.length > 0) {
     const r = publishRuns[0];
     const statusKo = r.status === "success" ? "성공" : r.status === "partial" ? "부분성공" : "실패";
-    lastRunEl.textContent = `${formatKst(r.finished_at)} (${statusKo} · ${r.generated_count}편)`;
+    lastRunEl.innerHTML = `<div>${escapeHtml(formatKst(r.finished_at))} (${statusKo} · ${r.generated_count}편)</div>${nextLineHtml}`;
     if (r.status === "failed") lastRunEl.classList.add("danger");
     else if (r.status === "partial") lastRunEl.classList.add("warn");
   } else {
-    lastRunEl.textContent = "실행 이력 없음";
+    lastRunEl.innerHTML = `<div>실행 이력 없음</div>${nextLineHtml}`;
   }
+  renderNextRunsStrip();
 
   renderRunAlertBanner();
 }
