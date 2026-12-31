@@ -647,18 +647,21 @@ def cmd_process_post(args: argparse.Namespace) -> None:
         region_patterns = {
             "US": r"\b(?:U\.?S\.?A?\.?|United States|American?)\b",
             "UK": r"\b(?:U\.?K\.?|United Kingdom|Britain|British|England|Scotland|Wales)\b",
+            "DE": r"\b(?:Germany|German|Deutschland)\b",
             "EU": r"\b(?:EU|Europe|European|Germany|German|France|French|Netherlands|Dutch|Spain|Spanish|Italy|Italian|Ireland|Irish|Austria|Belgium|Poland|Sweden|Denmark|Portugal|Finland|Greece|Czech)\b",
         }
-        region_flag_map = {"US": "🇺🇸", "UK": "🇬🇧", "EU": "🇪🇺"}
+        region_label_map = {"US": "US", "UK": "UK", "EU": "EU", "DE": "Germany"}
+        region_flag_map = {"US": "🇺🇸", "UK": "🇬🇧", "EU": "🇪🇺", "DE": "🇩🇪"}
 
         def ensure_region_in_title(t: str, reg: str) -> str:
             pat = region_patterns.get(reg)
+            lbl = region_label_map.get(reg, reg)
             if not t or not pat or re.search(pat, t, re.IGNORECASE):
                 return t
             m_year = re.match(r"^((?:19|20)\d{2})\s+(.*)$", t)
             if m_year:
-                return f"{m_year.group(1)} {reg} {m_year.group(2)}"
-            return f"{reg} {t}"
+                return f"{m_year.group(1)} {lbl} {m_year.group(2)}"
+            return f"{lbl} {t}"
 
         title_val = ensure_region_in_title(title_val, region_val)
         alt_titles_val = [ensure_region_in_title(t, region_val) for t in alt_titles_val]

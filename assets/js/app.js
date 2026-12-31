@@ -624,10 +624,38 @@ function renderStats() {
     if (gemini && gemini.buckets?.length) {
       const wk = gemini.buckets.find((b) => b.window === "weekly");
       const h5 = gemini.buckets.find((b) => b.window === "5h");
-      const parts = [];
-      if (wk?.remaining_pct != null) parts.push(`주간 ${Math.round(wk.remaining_pct)}%`);
-      if (h5?.remaining_pct != null) parts.push(`5시간 ${Math.round(h5.remaining_pct)}%`);
-      usageEl.textContent = parts.join(" · ") || "-";
+      const items = [];
+      if (wk?.remaining_pct != null) items.push({ label: "주간", pct: Math.round(wk.remaining_pct) });
+      if (h5?.remaining_pct != null) items.push({ label: "5시간", pct: Math.round(h5.remaining_pct) });
+      if (items.length) {
+        const minPct = Math.min(...items.map((i) => i.pct));
+        const overall = getQuotaTier(minPct);
+        usageEl.innerHTML = `
+          <div class="stat-quota" title="클릭하여 쿼터 상세 보기">
+            <div class="stat-quota-head">
+              <span class="quota-pill ${overall.cls}">${overall.label}</span>
+              <span class="stat-quota-nums">${items
+                .map((i) => {
+                  const t = getQuotaTier(i.pct);
+                  return `<span class="quota-num ${t.cls}">${i.label} ${i.pct}%</span>`;
+                })
+                .join(`<span class="quota-sep">·</span>`)}</span>
+            </div>
+            <div class="stat-quota-bars">
+              ${items
+                .map((i) => {
+                  const t = getQuotaTier(i.pct);
+                  return `<div class="stat-quota-track"><div class="stat-quota-fill ${t.cls}" style="width:${Math.max(0, Math.min(100, i.pct))}%;"></div></div>`;
+                })
+                .join("")}
+            </div>
+          </div>
+        `;
+        usageEl.style.cursor = "pointer";
+        usageEl.onclick = () => switchView("runs");
+      } else {
+        usageEl.textContent = "-";
+      }
     } else {
       usageEl.textContent = "수집 전";
     }
@@ -1386,6 +1414,29 @@ function renderPostTabPanel(post) {
 // ============================================================================
 // 자동 실행 기록 뷰
 // ============================================================================
+function getQuotaTier(pct) {
+  const n = Number(pct);
+  if (!Number.isFinite(n)) return { cls: "ok", label: "확인" };
+  if (n >= 60) return { cls: "ok", label: "여유" };
+  if (n >= 30) return { cls: "warn", label: "주의" };
+  return { cls: "danger", label: "부족" };
+}
+
+function formatResetCountdown(isoStr) {
+  if (!isoStr) return "";
+  const target = new Date(isoStr).getTime();
+  if (!Number.isFinite(target)) return "";
+  const diffMs = target - Date.now();
+  if (diffMs <= 0) return "초기화 임박";
+  const totalMin = Math.floor(diffMs / 60000);
+  const days = Math.floor(totalMin / 1440);
+  const hours = Math.floor((totalMin % 1440) / 60);
+  const mins = totalMin % 60;
+  if (days > 0) return `${days}일 ${hours}시간 후`;
+  if (hours > 0) return `${hours}시간 ${mins}분 후`;
+  return `${Math.max(1, mins)}분 후`;
+}
+
 function renderUsage() {
   const updatedEl = document.getElementById("usage-updated-at");
   const grid = document.getElementById("usage-grid");
@@ -1403,19 +1454,29 @@ function renderUsage() {
 
   grid.innerHTML = state.usage.groups
     .map((g) => {
+      const pcts = (g.buckets || [])
+        .map((b) => (b.remaining_pct != null ? Math.max(0, Math.min(100, Math.round(b.remaining_pct))) : 100));
+      const groupTier = getQuotaTier(pcts.length ? Math.min(...pcts) : 100);
       const bucketsHtml = (g.buckets || [])
         .map((b) => {
-          const pct = b.remaining_pct != null ? Math.max(0, Math.min(100, b.remaining_pct)) : 0;
+          const pct = b.remaining_pct != null ? Math.max(0, Math.min(100, Math.round(b.remaining_pct))) : 0;
+          const tier = getQuotaTier(pct);
           const label = b.window === "weekly" ? "주간 남은 쿼터" : b.window === "5h" ? "5시간 남은 쿼터" : b.name;
-          const resetText = b.reset_time ? `초기화: ${formatKst(b.reset_time)}` : "사용 이력 없음 (100%)";
+          const countdown = formatResetCountdown(b.reset_time);
+          const resetText = b.reset_time
+            ? `초기화: ${formatKst(b.reset_time)}${countdown ? ` (${countdown})` : ""}`
+            : "사용 이력 없음 (100% 여유)";
           return `
             <div class="usage-bucket">
               <div class="usage-bucket-row">
-                <span>${escapeHtml(label)}</span>
-                <strong>${pct}%</strong>
+                <span class="usage-bucket-label">
+                  ${escapeHtml(label)}
+                  <span class="quota-pill ${tier.cls}">${tier.label}</span>
+                </span>
+                <strong class="usage-pct ${tier.cls}">${pct}%</strong>
               </div>
               <div class="usage-bar">
-                <div class="usage-bar-fill ${pct < 25 ? "low" : ""}" style="width: ${pct}%;"></div>
+                <div class="usage-bar-fill ${tier.cls}" style="width: ${pct}%;"></div>
               </div>
               <div class="usage-reset">${escapeHtml(resetText)}</div>
             </div>
@@ -1423,8 +1484,11 @@ function renderUsage() {
         })
         .join("");
       return `
-        <div class="usage-card">
-          <div class="usage-card-title">${escapeHtml(g.name)}</div>
+        <div class="usage-card tier-${groupTier.cls}">
+          <div class="usage-card-head">
+            <div class="usage-card-title">${escapeHtml(g.name)}</div>
+            <span class="quota-pill ${groupTier.cls}">${groupTier.label}</span>
+          </div>
           ${bucketsHtml}
         </div>
       `;

@@ -32,13 +32,14 @@
       "description": "2-3 alternative SEO titles, each explicitly including the country/region name (e.g. US, UK, EU, Germany)"
     },
     "meta_description": { "type": "string" },
-    "region": { "type": "string", "enum": ["US", "UK", "EU"] },
+    "region": { "type": "string", "enum": ["US", "UK", "EU", "DE"] },
     "category": {
       "type": "string",
       "enum": [
         "US Policy",
         "UK Policy",
         "EU Policy",
+        "Germany Policy",
         "Visa & Travel Rules",
         "Tax, Labor & Pensions",
         "Housing & Consumer Rights",
