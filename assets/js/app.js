@@ -2,6 +2,7 @@
 
 const STORAGE_KEY = "sid_published_posts_v1";
 const SKIPPED_STORAGE_KEY = "sid_skipped_posts_v1";
+const CHANNEL_STORAGE_KEY = "sid_channel_done_v1";
 const INSIGHT_STORAGE_KEY = "sid_en_insights_v1";
 const THEME_STORAGE_KEY = "sid_theme_v1";
 const VAULT_LOCAL_KEY = "sid_vault_pw_v1";
@@ -13,6 +14,8 @@ const state = {
   settings: null,
   vaultEnabled: false,
   vaultPassword: null,
+  vaultBaseKey: null,
+  vaultBaseKeyPw: null,
   postsIndex: [],
   runs: [],
   runsUpdatedAt: "",
@@ -31,9 +34,35 @@ const state = {
   filterStatus: "pending",
   publishedMap: loadPublishedMap(),
   skippedMap: loadSkippedMap(),
+  channelMap: loadChannelMap(),
   insightMap: loadInsightMap(),
   textFileCache: new Map(),
 };
+
+function loadChannelMap() {
+  try {
+    return JSON.parse(localStorage.getItem(CHANNEL_STORAGE_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function saveChannelMap() {
+  localStorage.setItem(CHANNEL_STORAGE_KEY, JSON.stringify(state.channelMap));
+}
+
+function isChannelDone(postId, ch) {
+  return Boolean(state.channelMap[postId]?.[ch]);
+}
+
+function toggleChannelDone(postId, ch) {
+  if (!state.channelMap[postId]) state.channelMap[postId] = {};
+  state.channelMap[postId][ch] = !state.channelMap[postId][ch];
+  saveChannelMap();
+  if (state.selectedPostId === postId && state.postCache.has(postId)) {
+    renderPostDetail(state.postCache.get(postId));
+  }
+}
 
 function loadSkippedMap() {
   try {
@@ -306,7 +335,7 @@ function showToast(message) {
   toastTimer = setTimeout(() => el.classList.remove("show"), 2300);
 }
 
-async function copyText(text, successMsg) {
+async function copyText(text, successMsg, triggerBtn = null) {
   try {
     await navigator.clipboard.writeText(text);
     showToast(successMsg);
@@ -320,6 +349,17 @@ async function copyText(text, successMsg) {
     document.execCommand("copy");
     document.body.removeChild(ta);
     showToast(successMsg);
+  }
+  if (triggerBtn) {
+    const prev = triggerBtn.dataset.origLabel || triggerBtn.textContent;
+    triggerBtn.dataset.origLabel = prev;
+    triggerBtn.textContent = "✓ 복사됨";
+    triggerBtn.classList.add("copied-flash");
+    clearTimeout(triggerBtn._copyTimer);
+    triggerBtn._copyTimer = setTimeout(() => {
+      triggerBtn.textContent = prev;
+      triggerBtn.classList.remove("copied-flash");
+    }, 1200);
   }
 }
 
@@ -352,6 +392,22 @@ function isEncryptedEnvelope(obj) {
   );
 }
 
+async function getPbkdf2BaseKey(password) {
+  if (state.vaultBaseKey && state.vaultBaseKeyPw === password) {
+    return state.vaultBaseKey;
+  }
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  state.vaultBaseKey = key;
+  state.vaultBaseKeyPw = password;
+  return key;
+}
+
 async function decryptEnvelope(envelope, password) {
   if (!isEncryptedEnvelope(envelope)) return envelope;
   const salt = b64ToBytes(envelope.salt);
@@ -360,13 +416,7 @@ async function decryptEnvelope(envelope, password) {
   const ciphertext = b64ToBytes(envelope.ct);
   const iterations = Number(envelope.iter || 200000);
 
-  const keyMaterial = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(password),
-    "PBKDF2",
-    false,
-    ["deriveBits"]
-  );
+  const keyMaterial = await getPbkdf2BaseKey(password);
   const bits = await crypto.subtle.deriveBits(
     { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
     keyMaterial,
@@ -448,16 +498,30 @@ async function loadAllData() {
     renderRuns();
 
     const filteredInitial = getFilteredPosts();
-    const initialList = filteredInitial.length > 0 ? filteredInitial : state.postsIndex;
-    if (initialList.length > 0) {
+    if (filteredInitial.length > 0) {
       const targetId =
-        state.selectedPostId && initialList.some((p) => p.id === state.selectedPostId)
+        state.selectedPostId && filteredInitial.some((p) => p.id === state.selectedPostId)
           ? state.selectedPostId
-          : initialList[0].id;
+          : filteredInitial[0].id;
       const isDesktop = window.innerWidth > 960;
       if (isDesktop || state.selectedPostId) {
         await selectPost(targetId, false);
       }
+      schedulePrefetch(filteredInitial.slice(1, 3).map((p) => p.id));
+    } else if (state.postsIndex.length > 0) {
+      state.selectedPostId = null;
+      const doneCnt = state.postsIndex.filter((p) => getPostStatus(p.id) === "published").length;
+      document.getElementById("post-detail-content").innerHTML = `
+        <div class="detail-empty">
+          <p style="margin-bottom:14px;">현재 필터 조건(<strong>${state.filterStatus === "pending" ? "발행 대기" : "선택 필터"}</strong>)에 해당하는 글이 없습니다.</p>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+            ${doneCnt > 0 ? `<button type="button" class="btn-primary" id="btn-empty-show-done">발행 완료 글 보기 (${doneCnt}편)</button>` : ""}
+            <button type="button" class="btn-secondary" id="btn-empty-show-all">전체 글 보기 (${state.postsIndex.length}편)</button>
+          </div>
+        </div>
+      `;
+      document.getElementById("btn-empty-show-done")?.addEventListener("click", () => applyStatusFilter("published"));
+      document.getElementById("btn-empty-show-all")?.addEventListener("click", () => applyStatusFilter("all"));
     } else {
       document.getElementById("post-detail-content").innerHTML =
         `<div class="detail-empty"><p>아직 생성된 블로그 글이 없습니다. 서버 Cron 테스트를 실행하면 자동으로 여기에 표시됩니다.</p></div>`;
@@ -759,15 +823,13 @@ function renderRunAlertBanner() {
 // ============================================================================
 // 글 목록 & 상세 워크벤치
 // ============================================================================
-function getFilteredPosts() {
+function getBaseFilteredPosts() {
   const q = state.filterQuery.trim().toLowerCase();
   return state.postsIndex.filter((p) => {
     const bid = getPostBlogId(p);
     if (state.filterBlog !== "all" && bid !== state.filterBlog) return false;
     if (state.filterMonth !== "all" && getPostMonth(p) !== state.filterMonth) return false;
     if (state.filterCategory !== "all" && p.category !== state.filterCategory) return false;
-    const status = getPostStatus(p.id);
-    if (state.filterStatus !== "all" && status !== state.filterStatus) return false;
     if (q) {
       const hay = `${p.title} ${p.policy_name} ${p.main_keyword} ${(p.tags || []).join(" ")}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -776,12 +838,117 @@ function getFilteredPosts() {
   });
 }
 
+function getFilteredPosts() {
+  return getBaseFilteredPosts().filter((p) => {
+    const status = getPostStatus(p.id);
+    return state.filterStatus === "all" || status === state.filterStatus;
+  });
+}
+
+function updateStatusTabCounts() {
+  const base = getBaseFilteredPosts();
+  const counts = { all: base.length, pending: 0, published: 0, skipped: 0 };
+  base.forEach((p) => {
+    const st = getPostStatus(p.id);
+    if (counts[st] != null) counts[st] += 1;
+  });
+  const labels = { all: "전체", pending: "대기", published: "완료", skipped: "제외" };
+  document.querySelectorAll(".segmented .seg-btn").forEach((btn) => {
+    const st = btn.dataset.status;
+    if (labels[st]) {
+      btn.innerHTML = `${labels[st]} <span class="seg-cnt">${counts[st] ?? 0}</span>`;
+    }
+  });
+}
+
+function applyStatusFilter(status, resetOthers = false) {
+  if (state.activeView !== "posts") switchView("posts");
+  if (resetOthers) {
+    state.filterQuery = "";
+    state.filterMonth = "all";
+    state.filterCategory = "all";
+    const sIn = document.getElementById("search-input");
+    const mSel = document.getElementById("month-filter");
+    const cSel = document.getElementById("category-filter");
+    if (sIn) sIn.value = "";
+    if (mSel) mSel.value = "all";
+    if (cSel) cSel.value = "all";
+  }
+  state.filterStatus = status;
+  document.querySelectorAll(".segmented .seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.status === status);
+  });
+  renderPostList();
+  const filtered = getFilteredPosts();
+  if (filtered.length > 0 && !filtered.some((p) => p.id === state.selectedPostId)) {
+    selectPost(filtered[0].id, false);
+  }
+}
+
+async function fetchAndCachePost(postId) {
+  if (state.postCache.has(postId)) return state.postCache.get(postId);
+  const idxEntry = state.postsIndex.find((p) => p.id === postId);
+  const dataFile = idxEntry?.data_file || `data/posts/${postId}.json`;
+  const fullPost = await fetchJson(dataFile);
+  if (fullPost.html_b64) {
+    fullPost._decodedHtml = decodeBase64Utf8(fullPost.html_b64);
+  } else if (fullPost.markdown_b64) {
+    const md = decodeBase64Utf8(fullPost.markdown_b64);
+    fullPost._decodedHtml = `<div class="sid-article" style="white-space:pre-wrap;line-height:1.75;font-size:15px;">${escapeHtml(md)}</div>`;
+  } else {
+    fullPost._decodedHtml = "";
+  }
+  fullPost._cleanHtml = stripAdsFromHtml(fullPost._decodedHtml);
+  state.postCache.set(postId, fullPost);
+  return fullPost;
+}
+
+function schedulePrefetch(postIds) {
+  const queue = (postIds || []).filter((id) => id && !state.postCache.has(id)).slice(0, 2);
+  if (!queue.length) return;
+  const runNext = () => {
+    const nextId = queue.shift();
+    if (!nextId || state.postCache.has(nextId)) return;
+    fetchAndCachePost(nextId)
+      .catch(() => {})
+      .finally(() => {
+        if (queue.length) setTimeout(runNext, 250);
+      });
+  };
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(runNext, { timeout: 1500 });
+  } else {
+    setTimeout(runNext, 450);
+  }
+}
+
+function updateSelectedListItem(postId) {
+  const container = document.getElementById("post-list");
+  if (!container) return;
+  container.querySelectorAll(".post-item").forEach((btn) => {
+    btn.classList.toggle("selected", btn.dataset.postId === postId);
+  });
+}
+
 function renderPostList() {
+  updateStatusTabCounts();
   const container = document.getElementById("post-list");
   const filtered = getFilteredPosts();
 
   if (filtered.length === 0) {
-    container.innerHTML = `<div class="empty-state">조건에 맞는 글이 없습니다.</div>`;
+    const baseAll = getBaseFilteredPosts().length;
+    const isPendingEmpty = state.filterStatus === "pending" && baseAll > 0;
+    container.innerHTML = `
+      <div class="empty-state">
+        <p style="margin:0 0 10px;">${isPendingEmpty ? "대기 중인 글이 없습니다." : "조건에 맞는 글이 없습니다."}</p>
+        <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
+          ${isPendingEmpty ? `<button type="button" class="btn-secondary" id="btn-list-show-done">완료 글 보기</button>` : ""}
+          <button type="button" class="btn-ghost" id="btn-list-reset">필터 초기화</button>
+        </div>
+      </div>
+    `;
+    document.getElementById("btn-list-show-done")?.addEventListener("click", () => applyStatusFilter("published"));
+    document.getElementById("btn-list-reset")?.addEventListener("click", () => applyStatusFilter("all", true));
     return;
   }
 
@@ -823,7 +990,7 @@ function renderPostList() {
 
 async function selectPost(postId, openMobileDetail = true) {
   state.selectedPostId = postId;
-  renderPostList();
+  updateSelectedListItem(postId);
 
   const layout = document.getElementById("posts-layout");
   if (openMobileDetail && window.innerWidth <= 960) {
@@ -835,26 +1002,24 @@ async function selectPost(postId, openMobileDetail = true) {
   if (!state.postCache.has(postId)) {
     contentEl.innerHTML = `<div class="detail-empty"><p>글 본문을 불러오는 중입니다...</p></div>`;
     try {
-      const idxEntry = state.postsIndex.find((p) => p.id === postId);
-      const dataFile = idxEntry?.data_file || `data/posts/${postId}.json`;
-      const fullPost = await fetchJson(dataFile);
-      if (fullPost.html_b64) {
-        fullPost._decodedHtml = decodeBase64Utf8(fullPost.html_b64);
-      } else if (fullPost.markdown_b64) {
-        const md = decodeBase64Utf8(fullPost.markdown_b64);
-        fullPost._decodedHtml = `<div class="sid-article" style="white-space:pre-wrap;line-height:1.75;font-size:15px;">${escapeHtml(md)}</div>`;
-      } else {
-        fullPost._decodedHtml = "";
-      }
-      fullPost._cleanHtml = stripAdsFromHtml(fullPost._decodedHtml);
-      state.postCache.set(postId, fullPost);
+      await fetchAndCachePost(postId);
     } catch (err) {
+      if (state.selectedPostId !== postId) return;
       contentEl.innerHTML = `<div class="detail-empty"><p>글을 불러오지 못했습니다: ${escapeHtml(err.message)}</p></div>`;
       return;
     }
   }
 
+  if (state.selectedPostId !== postId) return;
   renderPostDetail(state.postCache.get(postId));
+
+  // 인접 다음 글 백그라운드 프리페치 (클릭 체감 지연 0ms)
+  const filtered = getFilteredPosts();
+  const curIdx = filtered.findIndex((p) => p.id === postId);
+  if (curIdx !== -1) {
+    const neighbors = [filtered[curIdx + 1]?.id, filtered[curIdx + 2]?.id].filter(Boolean);
+    schedulePrefetch(neighbors);
+  }
 }
 
 function buildFinalEnglishHtml(post, includeAds = true) {
@@ -935,11 +1100,15 @@ function renderPostDetail(post) {
 
   const hasShorts = Boolean(post.youtube_shorts && post.youtube_shorts.cards?.length);
   const hasThreads = Boolean(post.threads_post && post.threads_post.body);
+  const chBlogDone = done || isChannelDone(post.id, "blog");
+  const chShortsDone = isChannelDone(post.id, "shorts");
+  const chThreadsDone = isChannelDone(post.id, "threads");
 
   const actionAreaHtml = isEn
     ? `
       <div class="copy-action-stack">
         <div class="copy-action-row">
+          <button type="button" class="channel-check ${chBlogDone ? "checked" : ""}" id="chk-ch-blog" title="Blog 발행 체크">${chBlogDone ? "✓" : ""}</button>
           <span class="channel-label"><span class="channel-dot blog"></span>Blog</span>
           <button type="button" class="btn-secondary" id="act-copy-title">1. 제목 복사</button>
           <button type="button" class="btn-secondary" id="act-copy-tags">2. 태그 복사</button>
@@ -955,6 +1124,7 @@ function renderPostDetail(post) {
         </div>
 
         <div class="copy-action-row">
+          <button type="button" class="channel-check ${chShortsDone ? "checked" : ""}" id="chk-ch-shorts" title="YouTube Shorts 업로드 체크" ${hasShorts ? "" : "disabled"}>${chShortsDone ? "✓" : ""}</button>
           <span class="channel-label"><span class="channel-dot shorts"></span>YouTube Shorts</span>
           <button type="button" class="btn-secondary" id="act-yt-title" ${hasShorts ? "" : "disabled"}>1. 제목 복사</button>
           <button type="button" class="btn-secondary" id="act-yt-desc" ${hasShorts ? "" : "disabled"}>2. 설명 복사</button>
@@ -964,6 +1134,7 @@ function renderPostDetail(post) {
         </div>
 
         <div class="copy-action-row">
+          <button type="button" class="channel-check ${chThreadsDone ? "checked" : ""}" id="chk-ch-threads" title="Threads 업로드 체크" ${hasThreads ? "" : "disabled"}>${chThreadsDone ? "✓" : ""}</button>
           <span class="channel-label"><span class="channel-dot threads"></span>Threads</span>
           <button type="button" class="btn-secondary" id="act-th-body" ${hasThreads ? "" : "disabled"}>1. 본문 복사</button>
           <button type="button" class="btn-secondary" id="act-th-tag" ${hasThreads ? "" : "disabled"}>2. 태그 복사</button>
@@ -1038,15 +1209,15 @@ function renderPostDetail(post) {
       renderPostTabPanel(post);
     }
   });
-  document.getElementById("act-copy-title").addEventListener("click", () => {
-    copyText(post.title, "제목을 복사했습니다.");
+  document.getElementById("act-copy-title").addEventListener("click", (e) => {
+    copyText(post.title, "제목을 복사했습니다.", e.currentTarget);
   });
-  document.getElementById("act-copy-tags").addEventListener("click", () => {
-    copyText(post.tags_csv || (post.tags || []).join(", "), `추천 태그 ${(post.tags || []).length}개를 복사했습니다.`);
+  document.getElementById("act-copy-tags").addEventListener("click", (e) => {
+    copyText(post.tags_csv || (post.tags || []).join(", "), `추천 태그 ${(post.tags || []).length}개를 복사했습니다.`, e.currentTarget);
   });
-  document.getElementById("act-copy-html").addEventListener("click", () => {
+  document.getElementById("act-copy-html").addEventListener("click", (e) => {
     const htmlToCopy = isEn ? buildFinalEnglishHtml(post, true) : post._decodedHtml;
-    copyText(htmlToCopy, "애드센스 포함 전체 HTML을 복사했습니다. 티스토리 HTML 모드에 붙여넣으세요.");
+    copyText(htmlToCopy, "애드센스 포함 전체 HTML을 복사했습니다. 티스토리 HTML 모드에 붙여넣으세요.", e.currentTarget);
   });
   document.getElementById("act-toggle-done").addEventListener("click", () => {
     togglePublished(post.id);
@@ -1058,21 +1229,24 @@ function renderPostDetail(post) {
   if (isEn) {
     const sh = post.youtube_shorts || {};
     const th = post.threads_post || {};
-    document.getElementById("act-yt-title")?.addEventListener("click", () => {
-      copyText(sh.youtube_title || sh.title || "", "YouTube Shorts 제목을 복사했습니다.");
+    document.getElementById("chk-ch-blog")?.addEventListener("click", () => toggleChannelDone(post.id, "blog"));
+    document.getElementById("chk-ch-shorts")?.addEventListener("click", () => toggleChannelDone(post.id, "shorts"));
+    document.getElementById("chk-ch-threads")?.addEventListener("click", () => toggleChannelDone(post.id, "threads"));
+    document.getElementById("act-yt-title")?.addEventListener("click", (e) => {
+      copyText(sh.youtube_title || sh.title || "", "YouTube Shorts 제목을 복사했습니다.", e.currentTarget);
     });
-    document.getElementById("act-yt-desc")?.addEventListener("click", () => {
-      copyText(sh.youtube_description || "", "YouTube Shorts 설명을 복사했습니다.");
+    document.getElementById("act-yt-desc")?.addEventListener("click", (e) => {
+      copyText(sh.youtube_description || "", "YouTube Shorts 설명을 복사했습니다.", e.currentTarget);
     });
-    document.getElementById("act-yt-pin")?.addEventListener("click", () => {
-      copyText(sh.pinned_comment || "", "YouTube Shorts 고정 댓글을 복사했습니다.");
+    document.getElementById("act-yt-pin")?.addEventListener("click", (e) => {
+      copyText(sh.pinned_comment || "", "YouTube Shorts 고정 댓글을 복사했습니다.", e.currentTarget);
     });
-    document.getElementById("act-th-body")?.addEventListener("click", () => {
-      copyText((th.body || "").trim(), "Threads 영어 본문을 복사했습니다.");
+    document.getElementById("act-th-body")?.addEventListener("click", (e) => {
+      copyText((th.body || "").trim(), "Threads 영어 본문을 복사했습니다.", e.currentTarget);
     });
-    document.getElementById("act-th-tag")?.addEventListener("click", () => {
+    document.getElementById("act-th-tag")?.addEventListener("click", (e) => {
       const tag = String(th.topic_tag || "").trim().replace(/^#/, "");
-      copyText(tag, `Threads 태그 '${tag}'를 복사했습니다.`);
+      copyText(tag, `Threads 태그 '${tag}'를 복사했습니다.`, e.currentTarget);
     });
   }
 
@@ -1780,11 +1954,48 @@ function bindEvents() {
 
   document.querySelectorAll(".segmented .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      state.filterStatus = btn.dataset.status;
-      document.querySelectorAll(".segmented .seg-btn").forEach((b) => b.classList.remove("active"));
-      btn.classList.add("active");
-      renderPostList();
+      applyStatusFilter(btn.dataset.status);
     });
+  });
+
+  // 상단 KPI 카드 클릭 네비게이션
+  document.getElementById("kpi-total")?.addEventListener("click", () => applyStatusFilter("all"));
+  document.getElementById("kpi-pending")?.addEventListener("click", () => applyStatusFilter("pending"));
+  document.getElementById("kpi-published")?.addEventListener("click", () => applyStatusFilter("published"));
+  document.getElementById("kpi-last-run")?.addEventListener("click", () => switchView("runs"));
+
+  // 키보드 단축키 (데스크톱 검토 속도 향상: / 검색, ↑↓ 또는 j/k 글 이동)
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target?.tagName || "").toLowerCase();
+    const isTyping = tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable;
+    if (e.key === "Escape" && e.target?.id === "search-input") {
+      e.target.value = "";
+      state.filterQuery = "";
+      renderPostList();
+      e.target.blur();
+      return;
+    }
+    if (isTyping || state.activeView !== "posts") return;
+    if (e.key === "/") {
+      e.preventDefault();
+      document.getElementById("search-input")?.focus();
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "j" || e.key === "ArrowUp" || e.key === "k") {
+      const filtered = getFilteredPosts();
+      if (!filtered.length) return;
+      e.preventDefault();
+      const idx = filtered.findIndex((p) => p.id === state.selectedPostId);
+      const dir = e.key === "ArrowDown" || e.key === "j" ? 1 : -1;
+      const nextIdx = idx === -1 ? 0 : Math.max(0, Math.min(filtered.length - 1, idx + dir));
+      const nextPost = filtered[nextIdx];
+      if (nextPost && nextPost.id !== state.selectedPostId) {
+        selectPost(nextPost.id, false);
+        document
+          .querySelector(`.post-item[data-post-id="${CSS.escape(nextPost.id)}"]`)
+          ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    }
   });
 
   document.querySelectorAll("#prompt-tabs .subtab").forEach((btn) => {
@@ -1862,6 +2073,8 @@ function bindEvents() {
 
 function lockDashboard() {
   state.vaultPassword = null;
+  state.vaultBaseKey = null;
+  state.vaultBaseKeyPw = null;
   localStorage.removeItem(VAULT_LOCAL_KEY);
   sessionStorage.removeItem(VAULT_SESSION_KEY);
   document.getElementById("lock-password").value = "";

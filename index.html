@@ -124,23 +124,23 @@
     <main class="main-area">
       <!-- 상단 상태 요약 바 -->
       <section class="status-strip" aria-label="운영 현황 요약">
-        <div class="stat-cell">
+        <div class="stat-cell clickable" id="kpi-total" role="button" tabindex="0" title="전체 글 보기">
           <span class="stat-label">전체 생성 글</span>
           <strong class="stat-value" id="stat-total">-</strong>
         </div>
-        <div class="stat-cell">
+        <div class="stat-cell clickable" id="kpi-pending" role="button" tabindex="0" title="발행 대기 글만 보기">
           <span class="stat-label">발행 대기</span>
           <strong class="stat-value accent" id="stat-pending">-</strong>
         </div>
-        <div class="stat-cell">
+        <div class="stat-cell clickable" id="kpi-published" role="button" tabindex="0" title="발행 완료 글만 보기">
           <span class="stat-label">발행 완료</span>
           <strong class="stat-value success" id="stat-published">-</strong>
         </div>
-        <div class="stat-cell">
+        <div class="stat-cell clickable" id="kpi-usage" title="남은 agy 쿼터 상세 보기">
           <span class="stat-label">남은 agy 쿼터</span>
           <strong class="stat-value small" id="stat-usage">-</strong>
         </div>
-        <div class="stat-cell">
+        <div class="stat-cell clickable" id="kpi-last-run" role="button" tabindex="0" title="자동 실행 기록 보기">
           <span class="stat-label">최근 자동 실행</span>
           <strong class="stat-value small" id="stat-last-run">-</strong>
         </div>
