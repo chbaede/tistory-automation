@@ -32,96 +32,67 @@ def _star_points(cx: float, cy: float, outer_r: float, inner_r: float) -> str:
 
 
 def build_country_motif(country: str) -> str:
-    """미국·독일·EU·영국 각각의 상징을 절제된 에디토리얼 SVG 배경으로 생성."""
+    """미국·독일·EU·영국 각각의 호감도 높고 깔끔한 미니멀 기하학 배경 (헤더·텍스트·푸터 완전 비간섭)."""
     if country == "us":
-        # 미국: 하단 우측 별 성좌(Stars) + 수평 스트라이프 건축선 (상단 워터마크 숫자와 분리)
+        # 미국: 우상단(배지 아래쪽) 절제된 5각 별 성좌 + 깔끔한 원호
         star_coords = [
-            (660, 1285, 25), (785, 1285, 25), (910, 1285, 25),
-            (722, 1380, 25), (847, 1380, 25), (972, 1380, 25),
-            (660, 1475, 25), (785, 1475, 25), (910, 1475, 25),
-            (722, 1570, 25), (847, 1570, 25), (972, 1570, 25),
+            (850, 445, 14), (940, 420, 11), (1008, 480, 13),
+            (895, 525, 12), (975, 570, 15), (825, 590, 10),
         ]
         stars_svg = "\n".join(
-            f'<polygon points="{_star_points(x, y, r, r * 0.4)}" fill="rgba(255,255,255,0.105)" />'
+            f'<polygon points="{_star_points(x, y, r, r * 0.42)}" fill="rgba(186,230,253,0.17)" />'
             for x, y, r in star_coords
-        )
-        stripes_svg = "\n".join(
-            f'<rect x="0" y="{1340 + i * 74}" width="1080" height="22" fill="rgba(220,38,38,0.065)" />'
-            for i in range(7)
         )
         return f"""
         <svg viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          {stripes_svg}
-          <rect x="600" y="1225" width="440" height="405" rx="28" fill="rgba(29,78,216,0.12)" stroke="rgba(147,197,253,0.14)" stroke-width="2" />
+          <circle cx="965" cy="495" r="220" fill="none" stroke="rgba(147,197,253,0.10)" stroke-width="1.5" />
+          <circle cx="965" cy="495" r="325" fill="none" stroke="rgba(147,197,253,0.06)" stroke-width="1.5" />
           {stars_svg}
         </svg>
         """
 
     if country == "de":
-        # 독일: 브란덴부르크 문 기하학 열주(Colonnade) 실루엣 + 하단 흑·적·금 미세 건축선
-        cols = [550, 628, 706, 784, 862, 940]
-        columns_svg = "\n".join(
-            f'<rect x="{x}" y="1295" width="30" height="310" rx="3" fill="rgba(245,184,0,0.08)" stroke="rgba(245,184,0,0.14)" stroke-width="1.5" />'
-            for x in cols
-        )
-        return f"""
+        # 독일: 모던 바우하우스(Bauhaus) 기하학 원호 & 정밀 선 디자인
+        return """
         <svg viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <!-- Brandenburg Gate inspired architectural colonnade -->
-          <rect x="650" y="1175" width="218" height="44" rx="4" fill="rgba(245,184,0,0.085)" />
-          <rect x="520" y="1225" width="478" height="34" rx="3" fill="rgba(245,184,0,0.095)" />
-          <rect x="534" y="1264" width="450" height="24" fill="rgba(220,38,38,0.09)" />
-          {columns_svg}
-          <rect x="500" y="1608" width="520" height="20" rx="3" fill="rgba(245,184,0,0.11)" />
-          <!-- Subtle Schwarz-Rot-Gold architectural lines -->
-          <line x1="0" y1="1685" x2="1080" y2="1685" stroke="rgba(255,255,255,0.06)" stroke-width="3" />
-          <line x1="0" y1="1698" x2="1080" y2="1698" stroke="rgba(220,38,38,0.16)" stroke-width="4" />
-          <line x1="0" y1="1712" x2="1080" y2="1712" stroke="rgba(245,184,0,0.18)" stroke-width="4" />
+          <circle cx="960" cy="485" r="205" fill="none" stroke="rgba(251,191,36,0.14)" stroke-width="2" />
+          <circle cx="960" cy="485" r="310" fill="none" stroke="rgba(251,191,36,0.065)" stroke-width="1.5" />
+          <line x1="810" y1="355" x2="1080" y2="355" stroke="rgba(251,191,36,0.09)" stroke-width="1.5" />
+          <line x1="960" y1="280" x2="960" y2="690" stroke="rgba(251,191,36,0.08)" stroke-width="1.5" />
+          <circle cx="960" cy="485" r="9" fill="rgba(251,191,36,0.24)" />
         </svg>
         """
 
     if country == "eu":
-        # EU: 공식 유럽연합 기하학 — 30도 간격 정립(upright) 12개 황금 별 원형 링
-        cx, cy, radius = 840.0, 1460.0, 290.0
+        # EU: 우상단(헤더 배지 아래) 공식 30° 정립 12개 황금 별 링
+        cx, cy, radius = 945.0, 505.0, 192.0
         stars_svg = []
         for i in range(12):
             ang = math.radians(-90 + i * 30)
             sx = cx + radius * math.cos(ang)
             sy = cy + radius * math.sin(ang)
             stars_svg.append(
-                f'<polygon points="{_star_points(sx, sy, 32, 12.8)}" fill="rgba(255,204,0,0.14)" />'
+                f'<polygon points="{_star_points(sx, sy, 20, 8.0)}" fill="rgba(253,224,71,0.19)" />'
             )
         return f"""
         <svg viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <circle cx="{cx:.0f}" cy="{cy:.0f}" r="{radius + 70:.0f}" fill="none" stroke="rgba(255,204,0,0.07)" stroke-width="2" />
-          <circle cx="{cx:.0f}" cy="{cy:.0f}" r="{radius - 70:.0f}" fill="none" stroke="rgba(255,204,0,0.06)" stroke-width="1.5" />
+          <circle cx="{cx:.0f}" cy="{cy:.0f}" r="{radius + 50:.0f}" fill="none" stroke="rgba(253,224,71,0.08)" stroke-width="1.5" />
+          <circle cx="{cx:.0f}" cy="{cy:.0f}" r="{radius - 50:.0f}" fill="none" stroke="rgba(147,197,253,0.08)" stroke-width="1.5" />
           {"".join(stars_svg)}
         </svg>
         """
 
     if country == "uk":
-        # 영국: 유니언 잭(성 조지·성 앤드류·성 패트릭) 대각선 살타이어 & 십자 원형 엠블럼
+        # 영국: 웨스트민스터 헤리티지 미세 기하학 원호 & 다이아몬드 세공선 (붉은 X자 연상 완전 배제)
         return """
         <svg viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <defs>
-            <clipPath id="uk-seal-clip">
-              <circle cx="0" cy="0" r="315" />
-            </clipPath>
-          </defs>
-          <g clip-path="url(#uk-seal-clip)" transform="translate(810, 1475)">
-            <circle cx="0" cy="0" r="315" fill="rgba(1,33,105,0.22)" />
-            <!-- Diagonal St. Andrew & St. Patrick saltire -->
-            <line x1="-360" y1="-360" x2="360" y2="360" stroke="rgba(248,250,252,0.10)" stroke-width="48" />
-            <line x1="-360" y1="-360" x2="360" y2="360" stroke="rgba(200,16,46,0.16)" stroke-width="18" />
-            <line x1="360" y1="-360" x2="-360" y2="360" stroke="rgba(248,250,252,0.10)" stroke-width="48" />
-            <line x1="360" y1="-360" x2="-360" y2="360" stroke="rgba(200,16,46,0.16)" stroke-width="18" />
-            <!-- Upright St. George cross -->
-            <line x1="0" y1="-360" x2="0" y2="360" stroke="rgba(248,250,252,0.12)" stroke-width="68" />
-            <line x1="-360" y1="0" x2="360" y2="0" stroke="rgba(248,250,252,0.12)" stroke-width="68" />
-            <line x1="0" y1="-360" x2="0" y2="360" stroke="rgba(200,16,46,0.20)" stroke-width="30" />
-            <line x1="-360" y1="0" x2="360" y2="0" stroke="rgba(200,16,46,0.20)" stroke-width="30" />
+          <g transform="translate(955, 495)">
+            <circle cx="0" cy="0" r="205" fill="none" stroke="rgba(248,250,252,0.11)" stroke-width="1.5" />
+            <circle cx="0" cy="0" r="300" fill="none" stroke="rgba(165,180,252,0.07)" stroke-width="1.5" />
+            <rect x="-142" y="-142" width="284" height="284" transform="rotate(45)" fill="none" stroke="rgba(248,250,252,0.085)" stroke-width="1.5" />
+            <rect x="-96" y="-96" width="192" height="192" fill="none" stroke="rgba(225,29,72,0.18)" stroke-width="1.5" />
+            <circle cx="0" cy="0" r="7" fill="rgba(248,250,252,0.24)" />
           </g>
-          <circle cx="810" cy="1475" r="315" fill="none" stroke="rgba(248,250,252,0.12)" stroke-width="2.5" />
-          <circle cx="810" cy="1475" r="345" fill="none" stroke="rgba(200,16,46,0.14)" stroke-width="1.5" />
         </svg>
         """
 
@@ -134,9 +105,9 @@ COUNTRY_THEMES = {
         "label": "UNITED STATES",
         "flag": "🇺🇸",
         "ribbon": (
-            '<div class="ribbon-seg" style="background:#b91c1c;flex:2;"></div>'
-            '<div class="ribbon-seg" style="background:#f8fafc;flex:1;"></div>'
-            '<div class="ribbon-seg" style="background:#1d4ed8;flex:2;"></div>'
+            '<div class="ribbon-seg" style="background:#2563eb;flex:2.2;"></div>'
+            '<div class="ribbon-seg" style="background:#f8fafc;flex:0.8;"></div>'
+            '<div class="ribbon-seg" style="background:#e11d48;flex:1.8;"></div>'
         ),
     },
     "de": {
@@ -144,9 +115,9 @@ COUNTRY_THEMES = {
         "label": "GERMANY",
         "flag": "🇩🇪",
         "ribbon": (
-            '<div class="ribbon-seg" style="background:#1c1917;"></div>'
+            '<div class="ribbon-seg" style="background:#1e293b;"></div>'
             '<div class="ribbon-seg" style="background:#dc2626;"></div>'
-            '<div class="ribbon-seg" style="background:#f5b800;"></div>'
+            '<div class="ribbon-seg" style="background:#fbbf24;"></div>'
         ),
     },
     "eu": {
@@ -154,9 +125,9 @@ COUNTRY_THEMES = {
         "label": "EUROPEAN UNION",
         "flag": "🇪🇺",
         "ribbon": (
-            '<div class="ribbon-seg" style="background:#003399;flex:2;"></div>'
-            '<div class="ribbon-seg" style="background:#ffcc00;flex:1.2;"></div>'
-            '<div class="ribbon-seg" style="background:#003399;flex:2;"></div>'
+            '<div class="ribbon-seg" style="background:#1d4ed8;flex:2;"></div>'
+            '<div class="ribbon-seg" style="background:#facc15;flex:1.2;"></div>'
+            '<div class="ribbon-seg" style="background:#1d4ed8;flex:2;"></div>'
         ),
     },
     "uk": {
@@ -164,11 +135,11 @@ COUNTRY_THEMES = {
         "label": "UNITED KINGDOM",
         "flag": "🇬🇧",
         "ribbon": (
-            '<div class="ribbon-seg" style="background:#012169;flex:2;"></div>'
+            '<div class="ribbon-seg" style="background:#1e3a8a;flex:2;"></div>'
             '<div class="ribbon-seg" style="background:#f8fafc;flex:0.45;"></div>'
-            '<div class="ribbon-seg" style="background:#c8102e;flex:1.4;"></div>'
+            '<div class="ribbon-seg" style="background:#e11d48;flex:1.3;"></div>'
             '<div class="ribbon-seg" style="background:#f8fafc;flex:0.45;"></div>'
-            '<div class="ribbon-seg" style="background:#012169;flex:2;"></div>'
+            '<div class="ribbon-seg" style="background:#1e3a8a;flex:2;"></div>'
         ),
     },
 }
@@ -207,23 +178,19 @@ def detect_country(data: dict, override: str = "auto") -> tuple[str, str]:
     region = str(data.get("region", "")).strip().upper()
     text_blob = f"{data.get('slug', '')} {data.get('title', '')}".lower()
 
-    # 1) 독일 국기나 명시적 DE/Germany 키워드는 EU보다 우선하여 독일 테마 적용
     if flag == "🇩🇪" or region == "DE" or re.search(r"\b(?:germany|german|deutschland|bluecard|mindestlohn|minijob|kindergeld)\b", text_blob):
         return "de", COUNTRY_THEMES["de"]["label"]
 
-    # 2) 국기 기반 매핑
     if flag in FLAG_TO_COUNTRY:
         c = FLAG_TO_COUNTRY[flag]
         label = FLAG_CUSTOM_LABEL.get(flag, COUNTRY_THEMES[c]["label"])
         return c, label
 
-    # 3) region 필드 매핑
     region_map = {"US": "us", "USA": "us", "UK": "uk", "GB": "uk", "DE": "de", "EU": "eu"}
     if region in region_map:
         c = region_map[region]
         return c, COUNTRY_THEMES[c]["label"]
 
-    # 4) slug / title 텍스트 휴리스틱
     if re.search(r"\b(?:uk|britain|british|england|hmrc|gov\.uk)\b", text_blob):
         return "uk", COUNTRY_THEMES["uk"]["label"]
     if re.search(r"\b(?:us|usa|irs|medicare|social[-_ ]security|hud|uscis|401k)\b", text_blob):
@@ -290,9 +257,8 @@ async def render_cards_and_audio(
                 f'<div class="seg{" active" if s <= idx else ""}"></div>'
                 for s in range(1, total + 1)
             )
-            watermark = f"{idx:02d}"
             flag_str = data.get("flag") or theme_cfg["flag"]
-            brand_text = f"{flag_str} {data.get('brand', 'GLOBAL POLICY BRIEF')}".strip()
+            brand_text = str(data.get("brand", "GLOBAL POLICY BRIEF")).strip()
             blog_display = str(data.get("blog_url", "https://policy.yocto.co.kr/")).replace("https://", "").replace("http://", "")
 
             html = (
@@ -303,7 +269,7 @@ async def render_cards_and_audio(
                 .replace("{{REGION_LABEL}}", html_lib.escape(region_label))
                 .replace("{{THEME_CLASS}}", theme)
                 .replace("{{SEGMENTS}}", segments_html)
-                .replace("{{WATERMARK}}", watermark)
+                .replace("{{FLAG}}", html_lib.escape(flag_str))
                 .replace("{{BRAND}}", html_lib.escape(brand_text))
                 .replace("{{BADGE}}", html_lib.escape(str(card["badge"])))
                 .replace("{{HEADLINE}}", html_lib.escape(str(card["headline"])))
