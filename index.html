@@ -162,16 +162,19 @@
           <div class="post-list-pane">
             <div class="filter-bar">
               <input type="search" id="search-input" class="search-input" placeholder="제목, 키워드, 태그 검색..." aria-label="글 검색" />
-              <div class="filter-row">
+              <div class="filter-select-row">
+                <select id="month-filter" class="select-input" aria-label="월별 필터">
+                  <option value="all">전체 월</option>
+                </select>
                 <select id="category-filter" class="select-input" aria-label="카테고리 필터">
                   <option value="all">전체 카테고리</option>
                 </select>
-                <div class="segmented" role="group" aria-label="발행 상태 필터">
-                  <button type="button" class="seg-btn" data-status="all">전체</button>
-                  <button type="button" class="seg-btn active" data-status="pending">대기</button>
-                  <button type="button" class="seg-btn" data-status="published">완료</button>
-                  <button type="button" class="seg-btn" data-status="skipped">제외</button>
-                </div>
+              </div>
+              <div class="segmented" role="group" aria-label="발행 상태 필터">
+                <button type="button" class="seg-btn" data-status="all">전체</button>
+                <button type="button" class="seg-btn active" data-status="pending">대기</button>
+                <button type="button" class="seg-btn" data-status="published">완료</button>
+                <button type="button" class="seg-btn" data-status="skipped">제외</button>
               </div>
             </div>
 

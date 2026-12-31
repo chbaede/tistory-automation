@@ -26,6 +26,7 @@ const state = {
   activePostTab: "preview",
   filterBlog: "all",
   filterQuery: "",
+  filterMonth: "all",
   filterCategory: "all",
   filterStatus: "pending",
   publishedMap: loadPublishedMap(),
@@ -439,6 +440,7 @@ async function loadAllData() {
     state.usage = usageData;
 
     applySettingsLinks();
+    populateMonthFilter();
     populateCategoryFilter();
     renderStats();
     renderPostList();
@@ -549,6 +551,7 @@ function renderBlogFilterTabs() {
       state.filterBlog = btn.dataset.blog;
       renderBlogFilterTabs();
       updateMobileWriteLink();
+      populateMonthFilter();
       populateCategoryFilter();
       renderPostList();
       const filtered = getFilteredPosts();
@@ -557,6 +560,44 @@ function renderBlogFilterTabs() {
       }
     });
   });
+}
+
+function getPostMonth(post) {
+  const raw = String(post?.date || post?.created_at || "").trim();
+  return /^\d{4}-\d{2}/.test(raw) ? raw.slice(0, 7) : "";
+}
+
+function populateMonthFilter() {
+  const select = document.getElementById("month-filter");
+  if (!select) return;
+  const current = state.filterMonth || select.value || "all";
+  const counts = new Map();
+  let totalForBlog = 0;
+
+  state.postsIndex.forEach((p) => {
+    const bid = getPostBlogId(p);
+    if (state.filterBlog !== "all" && bid !== state.filterBlog) return;
+    totalForBlog += 1;
+    const ym = getPostMonth(p);
+    if (ym) counts.set(ym, (counts.get(ym) || 0) + 1);
+  });
+
+  const months = [...counts.keys()].sort((a, b) => b.localeCompare(a));
+  select.innerHTML = `<option value="all">전체 월 (${totalForBlog}편)</option>`;
+  months.forEach((ym) => {
+    const [y, m] = ym.split("-");
+    const opt = document.createElement("option");
+    opt.value = ym;
+    opt.textContent = `${y}년 ${Number(m)}월 (${counts.get(ym)}편)`;
+    select.appendChild(opt);
+  });
+
+  if (months.includes(current)) {
+    select.value = current;
+  } else {
+    state.filterMonth = "all";
+    select.value = "all";
+  }
 }
 
 function populateCategoryFilter() {
@@ -723,6 +764,7 @@ function getFilteredPosts() {
   return state.postsIndex.filter((p) => {
     const bid = getPostBlogId(p);
     if (state.filterBlog !== "all" && bid !== state.filterBlog) return false;
+    if (state.filterMonth !== "all" && getPostMonth(p) !== state.filterMonth) return false;
     if (state.filterCategory !== "all" && p.category !== state.filterCategory) return false;
     const status = getPostStatus(p.id);
     if (state.filterStatus !== "all" && status !== state.filterStatus) return false;
@@ -1720,6 +1762,15 @@ function bindEvents() {
       state.filterQuery = val;
       renderPostList();
     }, 120);
+  });
+
+  document.getElementById("month-filter")?.addEventListener("change", (e) => {
+    state.filterMonth = e.target.value;
+    renderPostList();
+    const filtered = getFilteredPosts();
+    if (filtered.length > 0 && !filtered.some((p) => p.id === state.selectedPostId)) {
+      selectPost(filtered[0].id, false);
+    }
   });
 
   document.getElementById("category-filter")?.addEventListener("change", (e) => {
