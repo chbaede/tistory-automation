@@ -1104,9 +1104,11 @@ function renderPostTabPanel(post) {
 
     const slug = sh.slug || post.id;
     const jsonFile = `${slug}.json`;
-    const fallbackFlag = post.region === "US" ? "🇺🇸" : post.region === "UK" ? "🇬🇧" : "🇪🇺";
+    const fallbackFlag =
+      post.region === "US" ? "🇺🇸" : post.region === "UK" ? "🇬🇧" : post.region === "DE" ? "🇩🇪" : "🇪🇺";
     const cardGenPayload = {
       slug,
+      region: post.region || "",
       title: sh.title || post.title,
       blog_url: sh.blog_url || "https://policy.yocto.co.kr/",
       brand: sh.brand || "GLOBAL POLICY BRIEF",

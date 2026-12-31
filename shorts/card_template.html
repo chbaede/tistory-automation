@@ -5,6 +5,127 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
+    /* 기본 디자인 토큰 (국가별 테마에서 재정의) */
+    :root {
+      --bg-base: #070e1f;
+      --bg-grad:
+        radial-gradient(circle at 16% 18%, rgba(30, 58, 138, 0.72) 0%, transparent 56%),
+        radial-gradient(circle at 86% 80%, rgba(15, 23, 42, 0.85) 0%, transparent 60%);
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.42);
+      --badge-bg: rgba(56, 189, 248, 0.16);
+      --badge-border: rgba(56, 189, 248, 0.68);
+      --badge-text: #bae6fd;
+      --highlight-bg: linear-gradient(100deg, #38bdf8 0%, #60a5fa 100%);
+      --highlight-text: #0f172a;
+      --highlight-shadow: rgba(56, 189, 248, 0.30);
+      --highlight-border-left: none;
+      --card-bg: rgba(255, 255, 255, 0.055);
+      --card-border: rgba(255, 255, 255, 0.14);
+      --grid-dot: rgba(255, 255, 255, 0.055);
+      --region-pill-bg: rgba(255, 255, 255, 0.08);
+      --region-pill-border: rgba(255, 255, 255, 0.18);
+      --region-pill-text: #e2e8f0;
+    }
+
+    /* =====================================================================
+       🇺🇸 UNITED STATES — Capitol Midnight Navy, Old Glory Blue & Crimson
+       ===================================================================== */
+    body.country-us {
+      --bg-base: #070d1c;
+      --bg-grad:
+        radial-gradient(circle at 14% 16%, rgba(28, 63, 148, 0.78) 0%, transparent 54%),
+        radial-gradient(circle at 88% 82%, rgba(168, 28, 46, 0.68) 0%, transparent 58%),
+        linear-gradient(165deg, #0b1633 0%, #070d1c 56%, #180912 100%);
+      --accent: #ef4444;
+      --accent-glow: rgba(239, 68, 68, 0.5);
+      --badge-bg: rgba(220, 38, 38, 0.18);
+      --badge-border: rgba(248, 113, 113, 0.75);
+      --badge-text: #fecaca;
+      --highlight-bg: linear-gradient(100deg, #dc2626 0%, #b91c1c 100%);
+      --highlight-text: #ffffff;
+      --highlight-shadow: rgba(220, 38, 38, 0.36);
+      --card-bg: rgba(15, 26, 54, 0.62);
+      --card-border: rgba(148, 184, 255, 0.2);
+      --region-pill-bg: rgba(29, 78, 216, 0.28);
+      --region-pill-border: rgba(147, 197, 253, 0.45);
+      --region-pill-text: #dbeafe;
+    }
+
+    /* =====================================================================
+       🇩🇪 GERMANY — Bundesrepublik Obsidian Charcoal, Crimson & Bundesgold
+       ===================================================================== */
+    body.country-de {
+      --bg-base: #0c0b09;
+      --bg-grad:
+        radial-gradient(circle at 84% 18%, rgba(180, 128, 12, 0.42) 0%, transparent 52%),
+        radial-gradient(circle at 14% 82%, rgba(153, 27, 27, 0.52) 0%, transparent 56%),
+        linear-gradient(165deg, #171411 0%, #0c0b09 55%, #160c0b 100%);
+      --accent: #f5b800;
+      --accent-glow: rgba(245, 184, 0, 0.48);
+      --badge-bg: rgba(245, 184, 0, 0.15);
+      --badge-border: rgba(251, 191, 36, 0.78);
+      --badge-text: #fde68a;
+      --highlight-bg: linear-gradient(100deg, #f5b800 0%, #facc15 100%);
+      --highlight-text: #11100d;
+      --highlight-shadow: rgba(245, 184, 0, 0.30);
+      --card-bg: rgba(28, 25, 21, 0.68);
+      --card-border: rgba(245, 184, 0, 0.22);
+      --grid-dot: rgba(255, 236, 179, 0.045);
+      --region-pill-bg: rgba(220, 38, 38, 0.22);
+      --region-pill-border: rgba(245, 184, 0, 0.48);
+      --region-pill-text: #fef3c7;
+    }
+
+    /* =====================================================================
+       🇪🇺 EUROPEAN UNION — Pantone Reflex Cobalt & 12-Star Europa Gold
+       ===================================================================== */
+    body.country-eu {
+      --bg-base: #051133;
+      --bg-grad:
+        radial-gradient(circle at 18% 16%, rgba(0, 51, 153, 0.92) 0%, transparent 56%),
+        radial-gradient(circle at 86% 78%, rgba(161, 120, 0, 0.38) 0%, transparent 54%),
+        linear-gradient(165deg, #071e5c 0%, #051133 60%, #040c24 100%);
+      --accent: #ffcc00;
+      --accent-glow: rgba(255, 204, 0, 0.5);
+      --badge-bg: rgba(255, 204, 0, 0.15);
+      --badge-border: rgba(255, 204, 0, 0.78);
+      --badge-text: #fef08a;
+      --highlight-bg: linear-gradient(100deg, #ffcc00 0%, #fbbf24 100%);
+      --highlight-text: #06143b;
+      --highlight-shadow: rgba(255, 204, 0, 0.32);
+      --card-bg: rgba(7, 27, 82, 0.56);
+      --card-border: rgba(255, 204, 0, 0.24);
+      --region-pill-bg: rgba(0, 51, 153, 0.48);
+      --region-pill-border: rgba(255, 204, 0, 0.52);
+      --region-pill-text: #fef08a;
+    }
+
+    /* =====================================================================
+       🇬🇧 UNITED KINGDOM — Westminster Royal Navy, Union Crimson & Ivory
+       ===================================================================== */
+    body.country-uk {
+      --bg-base: #060f24;
+      --bg-grad:
+        radial-gradient(circle at 18% 20%, rgba(1, 33, 105, 0.92) 0%, transparent 56%),
+        radial-gradient(circle at 84% 78%, rgba(165, 16, 42, 0.55) 0%, transparent 56%),
+        linear-gradient(160deg, #091d4a 0%, #060f24 58%, #1a0914 100%);
+      --accent: #e11d48;
+      --accent-glow: rgba(225, 29, 72, 0.5);
+      --badge-bg: rgba(248, 250, 252, 0.12);
+      --badge-border: rgba(248, 250, 252, 0.55);
+      --badge-text: #f8fafc;
+      --highlight-bg: linear-gradient(100deg, #ffffff 0%, #f1f5f9 100%);
+      --highlight-text: #012169;
+      --highlight-shadow: rgba(1, 33, 105, 0.45);
+      --highlight-border-left: 14px solid #c8102e;
+      --card-bg: rgba(10, 24, 58, 0.62);
+      --card-border: rgba(248, 250, 252, 0.18);
+      --region-pill-bg: rgba(200, 16, 46, 0.25);
+      --region-pill-border: rgba(248, 250, 252, 0.42);
+      --region-pill-text: #f8fafc;
+    }
+
     body {
       width: 1080px;
       height: 1920px;
@@ -13,57 +134,79 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      /* 세이프 존 유지: 상단 130px, 우측 130px, 하단 380px */
+      /* 세이프 존 유지: 상단 130px, 우측 130px, 하단 380px, 좌측 84px */
       padding: 130px 130px 380px 84px;
       position: relative;
       overflow: hidden;
-      background-color: #090d16;
+      background-color: var(--bg-base);
+      background-image: var(--bg-grad);
+    }
+
+    /* 상단 국가 상징 리본 바 */
+    .national-ribbon {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 14px;
+      display: flex;
+      z-index: 5;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+    }
+    .ribbon-seg {
+      height: 100%;
+      flex: 1;
     }
 
     /* 배경 미세 도트 그리드 패턴 */
     .bg-grid {
       position: absolute;
       inset: 0;
-      background-image: radial-gradient(rgba(255, 255, 255, 0.08) 2px, transparent 2px);
-      background-size: 44px 44px;
+      background-image: radial-gradient(var(--grid-dot) 2px, transparent 2px);
+      background-size: 46px 46px;
       z-index: 0;
+      pointer-events: none;
     }
 
-    /* 테마별 배경 그라데이션 & 글로우 */
-    body.theme-hook {
-      background: radial-gradient(circle at 15% 20%, #1e3a8a 0%, #090d16 55%),
-                  radial-gradient(circle at 85% 80%, #312e81 0%, #090d16 60%);
+    /* 국가 상징 SVG 모티프 (배경 레이어) */
+    .country-motif {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
     }
-    body.theme-point {
-      background: radial-gradient(circle at 80% 15%, #0c4a6e 0%, #090d16 50%),
-                  radial-gradient(circle at 10% 85%, #1e293b 0%, #090d16 55%);
+    .country-motif svg {
+      width: 100%;
+      height: 100%;
+      display: block;
     }
-    body.theme-warning {
-      background: radial-gradient(circle at 85% 20%, #78350f 0%, #090d16 50%),
-                  radial-gradient(circle at 15% 80%, #450a0a 0%, #090d16 55%);
+    body.theme-hook .country-motif {
+      opacity: 1;
     }
-    body.theme-cta {
-      background: radial-gradient(circle at 50% 30%, #065f46 0%, #090d16 55%),
-                  radial-gradient(circle at 80% 85%, #1e3a8a 0%, #090d16 50%);
+    body.theme-point .country-motif,
+    body.theme-warning .country-motif,
+    body.theme-cta .country-motif {
+      opacity: 0.78;
     }
 
     /* 거대한 워터마크 배경 숫자 */
     .watermark {
       position: absolute;
-      right: 40px;
-      top: 320px;
-      font-size: 420px;
+      right: 44px;
+      top: 250px;
+      font-size: 380px;
       font-weight: 900;
       line-height: 1;
       letter-spacing: -0.05em;
-      color: rgba(255, 255, 255, 0.035);
-      z-index: 0;
+      color: rgba(255, 255, 255, 0.036);
+      z-index: 1;
       pointer-events: none;
     }
 
-    .header, .content, .footer { position: relative; z-index: 2; }
+    .header, .content, .footer { position: relative; z-index: 3; }
 
-    /* 인스타 스토리 스타일 세그먼트 프로그레스 바 */
+    /* 인스타/쇼츠 스타일 세그먼트 프로그레스 바 */
     .progress-segments {
       display: flex;
       gap: 12px;
@@ -76,11 +219,26 @@
       background: rgba(255, 255, 255, 0.16);
       border-radius: 999px;
     }
-    .seg.active { background: #38bdf8; }
-    .theme-warning .seg.active { background: #fbbf24; }
-    .theme-cta .seg.active { background: #34d399; }
+    .seg.active {
+      background: var(--accent);
+      box-shadow: 0 0 14px var(--accent-glow);
+    }
+    body.theme-warning .seg.active {
+      background: #fbbf24;
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.45);
+    }
+    body.theme-cta .seg.active {
+      background: #34d399;
+      box-shadow: 0 0 14px rgba(52, 211, 153, 0.45);
+    }
 
     .brand-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand-left {
       display: flex;
       align-items: center;
       gap: 16px;
@@ -89,44 +247,67 @@
       width: 18px;
       height: 18px;
       border-radius: 50%;
-      background: #38bdf8;
-      box-shadow: 0 0 20px #38bdf8;
+      background: var(--accent);
+      box-shadow: 0 0 20px var(--accent-glow);
+      flex-shrink: 0;
     }
-    .theme-warning .live-dot {
+    body.theme-warning .live-dot {
       background: #f59e0b;
-      box-shadow: 0 0 20px #f59e0b;
+      box-shadow: 0 0 20px rgba(245, 158, 11, 0.55);
     }
-    .theme-cta .live-dot {
+    body.theme-cta .live-dot {
       background: #10b981;
-      box-shadow: 0 0 20px #10b981;
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.55);
     }
     .brand {
-      font-size: 26px;
+      font-size: 25px;
       font-weight: 800;
-      letter-spacing: 0.16em;
-      color: #cbd5e1;
+      letter-spacing: 0.14em;
+      color: #e2e8f0;
       text-transform: uppercase;
     }
+    .region-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 20px;
+      border-radius: 999px;
+      background: var(--region-pill-bg);
+      border: 1.5px solid var(--region-pill-border);
+      color: var(--region-pill-text);
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
 
-    /* 글래스모피즘 메인 카드 영역 */
+    /* 메인 에디토리얼 카드 영역 */
     .content {
       margin-top: auto;
       margin-bottom: auto;
     }
     .glass-card {
-      background: rgba(255, 255, 255, 0.055);
-      border: 2px solid rgba(255, 255, 255, 0.14);
-      border-radius: 40px;
-      padding: 64px 56px;
+      background: var(--card-bg);
+      border: 2px solid var(--card-border);
+      border-radius: 38px;
+      padding: 62px 54px;
       backdrop-filter: blur(18px);
-      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 32px 72px rgba(0, 0, 0, 0.48);
     }
-    .theme-hook .glass-card {
+    body.theme-hook .glass-card {
       background: transparent;
       border: none;
       padding: 0;
       box-shadow: none;
       backdrop-filter: none;
+    }
+    body.theme-warning .glass-card {
+      background: rgba(45, 22, 8, 0.68);
+      border-color: rgba(251, 191, 36, 0.42);
+    }
+    body.theme-cta .glass-card {
+      background: rgba(8, 36, 30, 0.64);
+      border-color: rgba(52, 211, 153, 0.36);
     }
 
     .badge {
@@ -135,61 +316,66 @@
       gap: 10px;
       padding: 14px 30px;
       border-radius: 999px;
-      background: rgba(56, 189, 248, 0.16);
-      border: 2px solid rgba(56, 189, 248, 0.65);
-      color: #bae6fd;
-      font-size: 28px;
+      background: var(--badge-bg);
+      border: 2px solid var(--badge-border);
+      color: var(--badge-text);
+      font-size: 27px;
       font-weight: 800;
       letter-spacing: 0.08em;
-      margin-bottom: 42px;
+      margin-bottom: 40px;
       text-transform: uppercase;
     }
-    .theme-warning .badge {
+    body.theme-warning .badge {
       background: rgba(251, 191, 36, 0.18);
-      border-color: rgba(251, 191, 36, 0.8);
+      border-color: rgba(251, 191, 36, 0.85);
       color: #fef08a;
     }
-    .theme-cta .badge {
+    body.theme-cta .badge {
       background: rgba(52, 211, 153, 0.18);
-      border-color: rgba(52, 211, 153, 0.8);
+      border-color: rgba(52, 211, 153, 0.82);
       color: #a7f3d0;
     }
 
     .headline {
-      font-size: 82px;
+      font-size: 80px;
       font-weight: 900;
       line-height: 1.1;
       color: #ffffff;
-      margin-bottom: 40px;
+      margin-bottom: 38px;
       letter-spacing: -0.025em;
     }
-    .theme-hook .headline {
-      font-size: 94px;
+    body.theme-hook .headline {
+      font-size: 92px;
     }
 
     .highlight {
       display: inline-block;
-      font-size: 54px;
+      font-size: 52px;
       font-weight: 900;
-      color: #0f172a;
-      background: linear-gradient(90deg, #38bdf8 0%, #818cf8 100%);
+      color: var(--highlight-text);
+      background: var(--highlight-bg);
+      border-left: var(--highlight-border-left);
       padding: 22px 38px;
       border-radius: 22px;
-      margin-bottom: 42px;
-      box-shadow: 0 12px 32px rgba(56, 189, 248, 0.28);
+      margin-bottom: 40px;
+      box-shadow: 0 14px 34px var(--highlight-shadow);
     }
-    .theme-warning .highlight {
-      background: linear-gradient(90deg, #fbbf24 0%, #fb923c 100%);
-      box-shadow: 0 12px 32px rgba(251, 191, 36, 0.28);
+    body.theme-warning .highlight {
+      background: linear-gradient(100deg, #fbbf24 0%, #fb923c 100%);
+      color: #1c1004;
+      border-left: none;
+      box-shadow: 0 14px 34px rgba(251, 191, 36, 0.30);
     }
-    .theme-cta .highlight {
-      background: linear-gradient(90deg, #34d399 0%, #38bdf8 100%);
-      box-shadow: 0 12px 32px rgba(52, 211, 153, 0.28);
+    body.theme-cta .highlight {
+      background: linear-gradient(100deg, #34d399 0%, #10b981 100%);
+      color: #052018;
+      border-left: none;
+      box-shadow: 0 14px 34px rgba(16, 185, 129, 0.32);
     }
 
     .subtext {
-      font-size: 39px;
-      line-height: 1.5;
+      font-size: 38px;
+      line-height: 1.48;
       color: #e2e8f0;
       font-weight: 500;
     }
@@ -198,22 +384,26 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 28px;
+      font-size: 27px;
       font-weight: 600;
-      color: #94a3b8;
-      border-top: 2px solid rgba(255, 255, 255, 0.12);
-      padding-top: 28px;
+      color: rgba(226, 232, 240, 0.72);
+      border-top: 2px solid rgba(255, 255, 255, 0.14);
+      padding-top: 26px;
     }
     .footer-pill {
       padding: 8px 22px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      color: #e2e8f0;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+      font-variant-numeric: tabular-nums;
     }
   </style>
 </head>
-<body class="{{THEME_CLASS}}">
+<body class="{{COUNTRY_CLASS}} {{THEME_CLASS}}">
+  <div class="national-ribbon">{{COUNTRY_RIBBON}}</div>
   <div class="bg-grid"></div>
+  <div class="country-motif">{{COUNTRY_MOTIF}}</div>
   <div class="watermark">{{WATERMARK}}</div>
 
   <div class="header">
@@ -221,8 +411,11 @@
       {{SEGMENTS}}
     </div>
     <div class="brand-row">
-      <div class="live-dot"></div>
-      <div class="brand">{{BRAND}}</div>
+      <div class="brand-left">
+        <div class="live-dot"></div>
+        <div class="brand">{{BRAND}}</div>
+      </div>
+      <div class="region-pill">{{REGION_LABEL}}</div>
     </div>
   </div>
 
