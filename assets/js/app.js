@@ -1390,6 +1390,7 @@ function renderPostList() {
         blogMeta.lang === "en" && p.word_count
           ? `${Number(p.word_count).toLocaleString("ko-KR")} words`
           : `${Number(p.char_count_total || 0).toLocaleString("ko-KR")}자`;
+      const liveUrl = getPostPublishedUrl(p.id);
       return `
         <button type="button" class="post-item ${selected ? "selected" : ""} ${status === "skipped" ? "is-skipped" : ""}" data-post-id="${escapeHtml(p.id)}" role="listitem">
           <div class="post-item-top">
@@ -1405,6 +1406,7 @@ function renderPostList() {
             <span>${escapeHtml(p.date)}</span>
             <span>${lenLabel}</span>
             <span class="${scoreClass}">SEO ${p.seo_score ?? "-"}점</span>
+            ${liveUrl ? `<a class="live-link-pill" href="${escapeHtml(liveUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">원글 ↗</a>` : ""}
           </div>
         </button>
       `;
@@ -1663,6 +1665,7 @@ function renderPostDetail(post) {
         <span>작성일 ${escapeHtml(post.date)}</span>
         <span>${lengthInfo}</span>
         <span class="${(audit.seo_score || 0) >= 85 ? "seo-chip" : "seo-chip warn"}">SEO ${audit.seo_score ?? "-"}점</span>
+        ${urlWidget.savedUrl ? `<a class="live-link-pill" href="${escapeHtml(urlWidget.savedUrl)}" target="_blank" rel="noopener noreferrer">발행된 글 보기 ↗</a>` : ""}
       </div>
 
       <h2 class="workbench-title">${escapeHtml(post.title)}</h2>
