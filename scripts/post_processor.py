@@ -719,12 +719,16 @@ def cmd_process_post(args: argparse.Namespace) -> None:
     index_data = load_json(INDEX_PATH, {"updated_at": "", "total_posts": 0, "posts": []})
     existing_entry = next((p for p in index_data.get("posts", []) if p.get("id") == post_id), None)
     preserved_status = existing_entry.get("status", "pending") if existing_entry else "pending"
+    preserved_url = existing_entry.get("published_url", "") if existing_entry else ""
     post_record["status"] = preserved_status
+    if preserved_url:
+        post_record["published_url"] = preserved_url
     save_json(POSTS_DIR / f"{post_id}.json", post_record)
 
     index_entry = {
         "id": post_id,
         "status": preserved_status,
+        "published_url": preserved_url,
         "blog": blog_id,
         "blog_title": blog_cfg.get("title", blog_id),
         "lang": lang,

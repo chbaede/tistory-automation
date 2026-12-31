@@ -145,6 +145,7 @@
           <strong class="stat-value small" id="stat-last-run">-</strong>
         </div>
         <div class="stat-actions">
+          <button class="btn-sync-db" id="btn-sync-github-top" type="button" hidden>GitHub DB 동기화</button>
           <button class="btn-ghost" id="btn-refresh" type="button">데이터 새로고침</button>
         </div>
       </section>
@@ -156,6 +157,8 @@
       <section class="view active" id="view-posts">
         <!-- 블로그 필터 탭 (발행 글 관리 전용 · settings.json blogs 배열에서 동적 생성) -->
         <div class="blog-filter-bar" id="blog-filter-tabs" role="tablist" aria-label="블로그 선택"></div>
+        <!-- Global Policy 국가별 퀵 필터 (US · UK · EU · DE) -->
+        <div class="region-filter-bar" id="region-filter-bar" hidden aria-label="국가별 퀵 필터"></div>
 
         <div class="posts-layout" id="posts-layout">
           <!-- 좌측 글 목록 -->
@@ -214,6 +217,36 @@
           </div>
           <div class="usage-grid" id="usage-grid">
             <div class="empty-state" style="padding:18px;">쿼터 정보를 불러오는 중입니다...</div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-bottom: 16px;">
+          <div class="panel-inline-head">
+            <h3>일일 생산량 · 토큰 추이 요약</h3>
+            <span class="meta-pill" id="analytics-summary-pill">집계 중</span>
+          </div>
+          <div class="analytics-kpi-row" id="analytics-kpi-row"></div>
+          <div class="charts-grid">
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <strong>최근 14일 일별 생성 편수</strong>
+                <span class="chart-legend">
+                  <span class="leg-item"><i class="leg-dot ko"></i>SmartInfo</span>
+                  <span class="leg-item"><i class="leg-dot en"></i>Global Policy</span>
+                </span>
+              </div>
+              <div class="chart-svg-wrap" id="chart-daily-posts"></div>
+            </div>
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <strong>최근 실행별 사용 토큰 추이</strong>
+                <span class="chart-legend">
+                  <span class="leg-item"><i class="leg-dot topic"></i>발굴</span>
+                  <span class="leg-item"><i class="leg-dot post"></i>작성/합산</span>
+                </span>
+              </div>
+              <div class="chart-svg-wrap" id="chart-run-tokens"></div>
+            </div>
           </div>
         </div>
 
@@ -483,11 +516,22 @@ python3 card_gen.py &lt;slug&gt;.json</pre>
           </article>
 
           <article class="panel">
-            <h3>발행 완료 상태 백업 · 기기 동기화</h3>
-            <p class="helper-note">정적 대시보드이므로 ‘발행 완료’ 체크 상태는 현재 브라우저에 저장됩니다. 데스크톱과 모바일 간 체크 상태를 옮기려면 아래 백업 문자열을 복사해 다른 기기에서 불러오세요.</p>
+            <h3>GitHub 원클릭 DB 동기화 · 기기 백업</h3>
+            <p class="helper-note">GitHub Fine-grained PAT(<code>chbaede/tistory-automation</code> 저장소 <strong>Contents: Read &amp; write</strong> 권한만 부여)를 입력하면, 브라우저에서 바로 암호화된 <code>data/posts-index.json</code>을 GitHub에 커밋해 <strong>발행 완료·제외·티스토리 URL</strong>을 모든 기기에 영구 동기화합니다. 토큰은 이 브라우저 <code>localStorage</code>에만 저장됩니다.</p>
+            <div class="gh-pat-form">
+              <input type="password" id="gh-pat-input" class="text-input" placeholder="github_pat_... (저장소 Contents 쓰기 권한 토큰)" autocomplete="off" />
+              <div class="sync-actions">
+                <button type="button" class="btn-primary" id="btn-save-gh-pat">토큰 저장 · 연결 테스트</button>
+                <button type="button" class="btn-secondary" id="btn-sync-gh-now">지금 GitHub DB 동기화</button>
+                <button type="button" class="btn-ghost" id="btn-clear-gh-pat">토큰 삭제</button>
+              </div>
+              <div class="gh-sync-status" id="gh-sync-status">연동 전 (로컬 브라우저에만 저장 중)</div>
+            </div>
+            <hr class="subtle-divider" />
+            <p class="helper-note" style="margin-top:10px;">PAT 없이 수동으로 상태를 옮기려면 아래 백업 문자열을 복사해 다른 기기에서 불러오세요.</p>
             <div class="sync-actions">
-              <button type="button" class="btn-secondary" id="btn-export-state">발행 상태 복사</button>
-              <button type="button" class="btn-ghost" id="btn-import-state">다른 기기 상태 불러오기</button>
+              <button type="button" class="btn-secondary" id="btn-export-state">발행 상태·URL 백업 복사</button>
+              <button type="button" class="btn-ghost" id="btn-import-state">다른 기기 백업 불러오기</button>
             </div>
           </article>
         </div>

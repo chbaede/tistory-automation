@@ -3,6 +3,8 @@
 const STORAGE_KEY = "sid_published_posts_v1";
 const SKIPPED_STORAGE_KEY = "sid_skipped_posts_v1";
 const CHANNEL_STORAGE_KEY = "sid_channel_done_v1";
+const URL_STORAGE_KEY = "sid_published_urls_v1";
+const GH_PAT_STORAGE_KEY = "sid_gh_pat_v1";
 const INSIGHT_STORAGE_KEY = "sid_en_insights_v1";
 const THEME_STORAGE_KEY = "sid_theme_v1";
 const VAULT_LOCAL_KEY = "sid_vault_pw_v1";
@@ -28,6 +30,7 @@ const state = {
   activeView: "posts",
   activePostTab: "preview",
   filterBlog: "all",
+  filterRegion: "all",
   filterQuery: "",
   filterMonth: "all",
   filterCategory: "all",
@@ -35,9 +38,61 @@ const state = {
   publishedMap: loadPublishedMap(),
   skippedMap: loadSkippedMap(),
   channelMap: loadChannelMap(),
+  publishedUrlMap: loadPublishedUrlMap(),
+  ghPat: loadGhPat(),
   insightMap: loadInsightMap(),
   textFileCache: new Map(),
 };
+
+function loadPublishedUrlMap() {
+  try {
+    return JSON.parse(localStorage.getItem(URL_STORAGE_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function savePublishedUrlMap() {
+  try {
+    localStorage.setItem(URL_STORAGE_KEY, JSON.stringify(state.publishedUrlMap));
+  } catch {
+    // 무시
+  }
+}
+
+function getPostPublishedUrl(postId) {
+  if (Object.prototype.hasOwnProperty.call(state.publishedUrlMap, postId)) {
+    return state.publishedUrlMap[postId] || "";
+  }
+  const entry = state.postsIndex.find((p) => p.id === postId);
+  return entry?.published_url || "";
+}
+
+function setPostPublishedUrl(postId, url) {
+  const clean = String(url || "").trim();
+  state.publishedUrlMap[postId] = clean;
+  savePublishedUrlMap();
+  updateSyncUi();
+}
+
+function loadGhPat() {
+  try {
+    return localStorage.getItem(GH_PAT_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function saveGhPat(pat) {
+  state.ghPat = String(pat || "").trim();
+  try {
+    if (state.ghPat) localStorage.setItem(GH_PAT_STORAGE_KEY, state.ghPat);
+    else localStorage.removeItem(GH_PAT_STORAGE_KEY);
+  } catch {
+    // 무시
+  }
+  updateSyncUi();
+}
 
 function loadChannelMap() {
   try {
@@ -94,7 +149,15 @@ function getDbPostStatus(postId) {
 function getPostStatus(postId) {
   // 1순위: 데이터베이스(posts-index.json)에 저장된 상태
   const dbStatus = getDbPostStatus(postId);
-  if (dbStatus) return dbStatus;
+  if (dbStatus) {
+    // GitHub PAT 연동 상태에서 사용자가 명시적으로 상태를 바꾼 경우 로컬 변경을 반영
+    if (state.ghPat) {
+      if (state.publishedMap[postId] === "__pending__") return "pending";
+      if (isSkipped(postId) && dbStatus !== "skipped") return "skipped";
+      if (isPublished(postId) && dbStatus !== "published") return "published";
+    }
+    return dbStatus;
+  }
   // 2순위: 브라우저 localStorage에 저장된 상태
   if (isPublished(postId)) return "published";
   if (isSkipped(postId)) return "skipped";
@@ -219,16 +282,21 @@ function savePublishedMap() {
 }
 
 function isPublished(postId) {
-  return Boolean(state.publishedMap[postId]);
+  return Boolean(state.publishedMap[postId] && state.publishedMap[postId] !== "__pending__");
 }
 
 function togglePublished(postId) {
-  if (getDbPostStatus(postId)) {
-    showToast("이 글의 상태는 데이터베이스에 확정 저장되어 있습니다.");
+  const dbSt = getDbPostStatus(postId);
+  if (dbSt && !state.ghPat) {
+    showToast("이 글은 DB 확정 상태입니다. 설정에서 GitHub PAT를 연동하면 DB 상태도 변경할 수 있습니다.");
     return;
   }
-  if (state.publishedMap[postId]) {
-    delete state.publishedMap[postId];
+  const cur = getPostStatus(postId);
+  if (cur === "published") {
+    if (dbSt) state.publishedMap[postId] = "__pending__";
+    else delete state.publishedMap[postId];
+    delete state.skippedMap[postId];
+    saveSkippedMap();
     showToast("발행 대기 상태로 변경했습니다.");
   } else {
     state.publishedMap[postId] = new Date().toISOString();
@@ -237,6 +305,7 @@ function togglePublished(postId) {
     showToast("발행 완료로 표시했습니다.");
   }
   savePublishedMap();
+  updateSyncUi();
   renderStats();
   renderPostList();
   if (state.selectedPostId === postId && state.postCache.has(postId)) {
@@ -245,20 +314,24 @@ function togglePublished(postId) {
 }
 
 function toggleSkipped(postId) {
-  if (getDbPostStatus(postId)) {
-    showToast("이 글의 상태는 데이터베이스에 확정 저장되어 있습니다.");
+  const dbSt = getDbPostStatus(postId);
+  if (dbSt && !state.ghPat) {
+    showToast("이 글은 DB 확정 상태입니다. 설정에서 GitHub PAT를 연동하면 DB 상태도 변경할 수 있습니다.");
     return;
   }
-  if (state.skippedMap[postId]) {
+  const cur = getPostStatus(postId);
+  if (cur === "skipped") {
     delete state.skippedMap[postId];
+    if (dbSt) state.publishedMap[postId] = "__pending__";
     showToast("발행 제외를 해제해 대기 상태로 돌렸습니다.");
   } else {
     state.skippedMap[postId] = new Date().toISOString();
     delete state.publishedMap[postId];
-    savePublishedMap();
     showToast("발행 제외로 표시했습니다.");
   }
+  savePublishedMap();
   saveSkippedMap();
+  updateSyncUi();
   renderStats();
   renderPostList();
   if (state.selectedPostId === postId && state.postCache.has(postId)) {
@@ -368,6 +441,231 @@ function b64ToBytes(b64) {
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
   return out;
+}
+
+function bytesToB64(bytes) {
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < arr.length; i += chunk) {
+    bin += String.fromCharCode(...arr.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+async function encryptEnvelope(obj, password) {
+  const iterations = 200000;
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(16));
+  const plaintext = new TextEncoder().encode(JSON.stringify(obj));
+
+  const keyMaterial = await getPbkdf2BaseKey(password);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    keyMaterial,
+    512
+  );
+  const derived = new Uint8Array(bits);
+  const encKeyRaw = derived.slice(0, 32);
+  const macKeyRaw = derived.slice(32, 64);
+
+  const aesKey = await crypto.subtle.importKey("raw", encKeyRaw, "AES-CBC", false, ["encrypt"]);
+  const ctBuf = await crypto.subtle.encrypt({ name: "AES-CBC", iv }, aesKey, plaintext);
+  const ciphertext = new Uint8Array(ctBuf);
+
+  const macKey = await crypto.subtle.importKey(
+    "raw",
+    macKeyRaw,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const macInput = concatBytes(VAULT_DOMAIN_SEP, salt, iv, ciphertext);
+  const macBuf = await crypto.subtle.sign("HMAC", macKey, macInput);
+
+  return {
+    v: 1,
+    alg: VAULT_ALG,
+    iter: iterations,
+    salt: bytesToB64(salt),
+    iv: bytesToB64(iv),
+    mac: bytesToB64(new Uint8Array(macBuf)),
+    ct: bytesToB64(ciphertext),
+  };
+}
+
+function getGithubRepoInfo() {
+  const url = state.settings?.dashboard?.repo_url || "https://github.com/chbaede/tistory-automation";
+  const m = url.match(/github\.com[/:]([^/]+)\/([^/.]+)/i);
+  return {
+    owner: m ? m[1] : "chbaede",
+    repo: m ? m[2] : "tistory-automation",
+    branch: state.settings?.dashboard?.branch || "main",
+  };
+}
+
+function getUnsyncedChangeCount() {
+  let dirty = 0;
+  state.postsIndex.forEach((p) => {
+    const dbSt = p.status || "pending";
+    const curSt = getPostStatus(p.id);
+    if (curSt !== dbSt) dirty += 1;
+    if (Object.prototype.hasOwnProperty.call(state.publishedUrlMap, p.id)) {
+      if ((state.publishedUrlMap[p.id] || "") !== (p.published_url || "")) dirty += 1;
+    }
+  });
+  return dirty;
+}
+
+function updateSyncUi(customMsg = null, statusCls = "") {
+  const topBtn = document.getElementById("btn-sync-github-top");
+  const statusEl = document.getElementById("gh-sync-status");
+  const dirty = getUnsyncedChangeCount();
+
+  if (topBtn) {
+    if (state.ghPat) {
+      topBtn.hidden = false;
+      topBtn.classList.toggle("has-dirty", dirty > 0);
+      topBtn.textContent = dirty > 0 ? `GitHub DB 동기화 (${dirty})` : "GitHub DB 동기화";
+    } else {
+      topBtn.hidden = true;
+    }
+  }
+
+  if (statusEl) {
+    statusEl.classList.remove("ok", "err");
+    if (customMsg) {
+      statusEl.textContent = customMsg;
+      if (statusCls) statusEl.classList.add(statusCls);
+    } else if (state.ghPat) {
+      statusEl.textContent =
+        dirty > 0
+          ? `GitHub PAT 연결됨 · 미동기화 변경 ${dirty}건 (상단 또는 아래 버튼으로 DB 커밋 가능)`
+          : "GitHub PAT 연결됨 · 모든 발행 상태·URL이 DB와 동기화되어 있습니다.";
+      statusEl.classList.add("ok");
+    } else {
+      statusEl.textContent =
+        dirty > 0
+          ? `연동 전 (현재 브라우저에만 미동기화 변경 ${dirty}건 저장 중)`
+          : "연동 전 (로컬 브라우저에만 저장 중)";
+    }
+  }
+}
+
+async function testGithubPat(pat) {
+  const token = String(pat || "").trim();
+  if (!token) throw new Error("토큰을 입력해 주세요.");
+  const { owner, repo } = getGithubRepoInfo();
+  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+    },
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.message || `GitHub API 오류 (${res.status})`);
+  }
+  const info = await res.json();
+  if (info.permissions && info.permissions.push === false) {
+    throw new Error("읽기 전용 토큰입니다. Contents: Read and write 권한을 부여해 주세요.");
+  }
+  return info;
+}
+
+async function syncToGithubDb() {
+  if (!state.ghPat) {
+    showToast("먼저 [설정 · 운영 점검]에서 GitHub PAT를 저장해 주세요.");
+    switchView("settings");
+    return;
+  }
+  const { owner, repo, branch } = getGithubRepoInfo();
+  const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/data/posts-index.json`;
+  const headers = {
+    Authorization: `Bearer ${state.ghPat}`,
+    Accept: "application/vnd.github+json",
+  };
+
+  updateSyncUi("GitHub에서 최신 posts-index.json 확인 및 병합 중...");
+  try {
+    const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}&t=${Date.now()}`, { headers, cache: "no-store" });
+    if (!getRes.ok) {
+      const e = await getRes.json().catch(() => ({}));
+      throw new Error(e.message || `파일 조회 실패 (${getRes.status})`);
+    }
+    const fileMeta = await getRes.json();
+    const rawJsonStr = new TextDecoder("utf-8").decode(b64ToBytes(String(fileMeta.content || "").replace(/\n/g, "")));
+    let parsed = JSON.parse(rawJsonStr);
+    const wasEncrypted = isEncryptedEnvelope(parsed);
+    if (wasEncrypted) {
+      if (!state.vaultPassword) throw new Error("암호 금고가 잠겨 있습니다.");
+      parsed = await decryptEnvelope(parsed, state.vaultPassword);
+    }
+
+    let changedCount = 0;
+    (parsed.posts || []).forEach((item) => {
+      const desiredStatus = getPostStatus(item.id);
+      if ((item.status || "pending") !== desiredStatus) {
+        item.status = desiredStatus;
+        changedCount += 1;
+      }
+      if (Object.prototype.hasOwnProperty.call(state.publishedUrlMap, item.id)) {
+        const desiredUrl = state.publishedUrlMap[item.id] || "";
+        if ((item.published_url || "") !== desiredUrl) {
+          item.published_url = desiredUrl;
+          changedCount += 1;
+        }
+      }
+    });
+
+    if (changedCount === 0) {
+      updateSyncUi("변경된 항목이 없어 이미 GitHub DB와 최신 상태입니다.", "ok");
+      showToast("이미 GitHub DB와 최신 상태입니다.");
+      return;
+    }
+
+    parsed.updated_at = new Date().toISOString();
+    const outPayload = wasEncrypted || state.vaultEnabled
+      ? await encryptEnvelope(parsed, state.vaultPassword)
+      : parsed;
+    const outText = JSON.stringify(outPayload, null, 2) + "\n";
+    const outB64 = bytesToB64(new TextEncoder().encode(outText));
+
+    const putRes = await fetch(apiUrl, {
+      method: "PUT",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: `chore(dashboard): 대시보드 발행 상태·URL DB 동기화 (${changedCount}건)`,
+        content: outB64,
+        sha: fileMeta.sha,
+        branch,
+      }),
+    });
+    if (!putRes.ok) {
+      const e = await putRes.json().catch(() => ({}));
+      throw new Error(e.message || `GitHub 커밋 실패 (${putRes.status})`);
+    }
+
+    // 메모리 DB 갱신 및 동기화된 로컬 오버라이드 정리
+    state.postsIndex = parsed.posts || state.postsIndex;
+    state.publishedMap = {};
+    state.skippedMap = {};
+    state.publishedUrlMap = {};
+    savePublishedMap();
+    saveSkippedMap();
+    savePublishedUrlMap();
+
+    renderStats();
+    renderPostList();
+    if (state.selectedPostId && state.postCache.has(state.selectedPostId)) {
+      renderPostDetail(state.postCache.get(state.selectedPostId));
+    }
+    updateSyncUi(`GitHub DB 동기화 완료 (${changedCount}건 커밋됨 · 모든 기기 반영)`, "ok");
+    showToast(`GitHub DB에 ${changedCount}건을 영구 저장했습니다!`);
+  } catch (err) {
+    updateSyncUi(`동기화 실패: ${err.message}`, "err");
+    showToast(`GitHub 동기화 실패: ${err.message}`);
+  }
 }
 
 function concatBytes(...arrays) {
@@ -496,6 +794,7 @@ async function loadAllData() {
     renderPostList();
     renderUsage();
     renderRuns();
+    updateSyncUi();
 
     const filteredInitial = getFilteredPosts();
     if (filteredInitial.length > 0) {
@@ -613,10 +912,66 @@ function renderBlogFilterTabs() {
   container.querySelectorAll(".blog-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.filterBlog = btn.dataset.blog;
+      if (state.filterBlog !== "global-policy") state.filterRegion = "all";
       renderBlogFilterTabs();
+      renderRegionFilterBar();
       updateMobileWriteLink();
       populateMonthFilter();
       populateCategoryFilter();
+      renderPostList();
+      const filtered = getFilteredPosts();
+      if (filtered.length > 0 && !filtered.some((p) => p.id === state.selectedPostId)) {
+        selectPost(filtered[0].id, false);
+      }
+    });
+  });
+  renderRegionFilterBar();
+}
+
+function getPostRegion(post) {
+  const raw = String(post?.region || "").trim().toUpperCase();
+  const text = `${post?.id || ""} ${post?.title || ""} ${post?.policy_name || ""}`.toLowerCase();
+  if (raw === "DE" || /\b(?:germany|german|deutschland|blue[- ]card|mindestlohn|minijob)\b/i.test(text)) {
+    return "DE";
+  }
+  if (raw === "US" || raw === "UK" || raw === "EU") return raw;
+  return "EU";
+}
+
+function renderRegionFilterBar() {
+  const bar = document.getElementById("region-filter-bar");
+  if (!bar) return;
+  if (state.filterBlog !== "global-policy") {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  const enPosts = state.postsIndex.filter((p) => getPostBlogId(p) === "global-policy");
+  const cnt = { all: enPosts.length, US: 0, UK: 0, EU: 0, DE: 0 };
+  enPosts.forEach((p) => {
+    const r = getPostRegion(p);
+    if (cnt[r] != null) cnt[r] += 1;
+  });
+  const items = [
+    { id: "all", label: "전체 국가" },
+    { id: "US", label: "🇺🇸 US" },
+    { id: "UK", label: "🇬🇧 UK" },
+    { id: "EU", label: "🇪🇺 EU" },
+    { id: "DE", label: "🇩🇪 DE" },
+  ];
+  bar.innerHTML = items
+    .map(
+      (it) => `
+      <button type="button" class="region-chip ${state.filterRegion === it.id ? "active" : ""}" data-region="${it.id}">
+        ${it.label} <span class="chip-cnt">${cnt[it.id]}</span>
+      </button>
+    `
+    )
+    .join("");
+  bar.querySelectorAll(".region-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.filterRegion = btn.dataset.region;
+      renderRegionFilterBar();
       renderPostList();
       const filtered = getFilteredPosts();
       if (filtered.length > 0 && !filtered.some((p) => p.id === state.selectedPostId)) {
@@ -828,6 +1183,7 @@ function getBaseFilteredPosts() {
   return state.postsIndex.filter((p) => {
     const bid = getPostBlogId(p);
     if (state.filterBlog !== "all" && bid !== state.filterBlog) return false;
+    if (state.filterBlog === "global-policy" && state.filterRegion !== "all" && getPostRegion(p) !== state.filterRegion) return false;
     if (state.filterMonth !== "all" && getPostMonth(p) !== state.filterMonth) return false;
     if (state.filterCategory !== "all" && p.category !== state.filterCategory) return false;
     if (q) {
@@ -1070,6 +1426,69 @@ function buildKoSummaryHtml(post) {
   `;
 }
 
+function buildRelatedInternalLinksHtml(post) {
+  const bid = getPostBlogId(post);
+  const myTags = new Set((post.tags || []).map((t) => String(t).toLowerCase()));
+  const candidates = state.postsIndex
+    .filter((p) => p.id !== post.id && getPostBlogId(p) === bid && getPostPublishedUrl(p.id))
+    .map((p) => {
+      let score = 0;
+      if (p.category && p.category === post.category) score += 3;
+      (p.tags || []).forEach((t) => {
+        if (myTags.has(String(t).toLowerCase())) score += 1;
+      });
+      return { post: p, url: getPostPublishedUrl(p.id), score };
+    })
+    .sort((a, b) => b.score - a.score || String(b.post.date).localeCompare(String(a.post.date)))
+    .slice(0, 5);
+
+  const savedUrl = getPostPublishedUrl(post.id);
+  const isEn = getBlogMeta(post).lang === "en";
+  const singleLinkSnippet = savedUrl
+    ? `<a href="${savedUrl}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; font-weight: 600;">${post.title}</a>`
+    : "";
+
+  return {
+    candidates,
+    savedUrl,
+    singleLinkSnippet,
+    boxHtml: `
+      <div class="published-url-bar">
+        <div class="published-url-row">
+          <input type="url" id="input-published-url" class="text-input" value="${escapeHtml(savedUrl)}" placeholder="실제 발행된 티스토리 URL 메모 (예: ${escapeHtml(getBlogMeta(post).url)}123)" aria-label="발행된 티스토리 URL" />
+          <button type="button" class="btn-secondary" id="btn-save-pub-url">URL 저장</button>
+          ${savedUrl ? `<a class="btn-ghost" href="${escapeHtml(savedUrl)}" target="_blank" rel="noopener noreferrer">원글 열기 ↗</a>` : ""}
+          ${savedUrl ? `<button type="button" class="btn-secondary" id="btn-copy-self-link">내부링크 HTML 복사</button>` : ""}
+        </div>
+        ${
+          candidates.length > 0
+            ? `
+          <div class="internal-links-box">
+            <div class="internal-links-head">
+              <span>🔗 같은 블로그 발행 완료 글 내부링크 추천 (${candidates.length}편)</span>
+              <button type="button" class="btn-secondary" id="btn-copy-related-box">${isEn ? "관련글 박스 HTML 복사" : "관련글 박스 HTML 복사"}</button>
+            </div>
+            <div class="internal-links-list">
+              ${candidates
+                .map(
+                  (c, idx) => `
+                <div class="internal-link-item">
+                  <a href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.post.title)}</a>
+                  <button type="button" class="btn-copy-mini" data-copy-rel-idx="${idx}">링크 복사</button>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </div>
+        `
+            : `<div style="font-size:12px;color:var(--ink-muted);">💡 발행한 티스토리 글 주소를 저장해 두면, 다음 새 글 작성 시 SEO 내부링크 HTML을 원클릭으로 붙여넣을 수 있습니다.</div>`
+        }
+      </div>
+    `,
+  };
+}
+
 function renderPostDetail(post) {
   const status = getPostStatus(post.id);
   const done = status === "published";
@@ -1159,6 +1578,8 @@ function renderPostDetail(post) {
       </div>
     `;
 
+  const urlWidget = buildRelatedInternalLinksHtml(post);
+
   const contentEl = document.getElementById("post-detail-content");
   contentEl.className = "";
   contentEl.innerHTML = `
@@ -1175,6 +1596,7 @@ function renderPostDetail(post) {
       <h2 class="workbench-title">${escapeHtml(post.title)}</h2>
 
       ${actionAreaHtml}
+      ${urlWidget.boxHtml}
 
       ${isEn ? buildKoSummaryHtml(post) : ""}
       ${
@@ -1202,6 +1624,42 @@ function renderPostDetail(post) {
 
     <div class="workbench-body" id="post-tab-panel"></div>
   `;
+
+  document.getElementById("btn-save-pub-url")?.addEventListener("click", () => {
+    const val = document.getElementById("input-published-url")?.value.trim() || "";
+    if (val && !/^https?:\/\//i.test(val)) {
+      showToast("http:// 또는 https://로 시작하는 전체 URL을 입력해 주세요.");
+      return;
+    }
+    setPostPublishedUrl(post.id, val);
+    showToast(val ? "티스토리 발행 URL을 저장했습니다." : "발행 URL 메모를 삭제했습니다.");
+    renderPostDetail(post);
+  });
+
+  document.getElementById("btn-copy-self-link")?.addEventListener("click", (e) => {
+    copyText(urlWidget.singleLinkSnippet, "이 글의 내부링크 HTML을 복사했습니다.", e.currentTarget);
+  });
+
+  document.getElementById("btn-copy-related-box")?.addEventListener("click", (e) => {
+    const heading = isEn ? "🔗 Related Official Policy Guides" : "🔗 함께 확인하면 좋은 관련 복지 정책";
+    const lis = urlWidget.candidates
+      .map(
+        (c) =>
+          `  <li style="margin-bottom: 6px;"><a href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; font-weight: 600;">${escapeHtml(c.post.title)}</a></li>`
+      )
+      .join("\n");
+    const boxSnippet = `<div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px 20px; margin: 22px 0;">\n  <p style="margin: 0 0 10px; font-weight: 700; color: #0f172a;">${heading}</p>\n  <ul style="margin: 0; padding-left: 20px;">\n${lis}\n  </ul>\n</div>`;
+    copyText(boxSnippet, `관련 글 ${urlWidget.candidates.length}편 내부링크 박스 HTML을 복사했습니다.`, e.currentTarget);
+  });
+
+  contentEl.querySelectorAll("[data-copy-rel-idx]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      const c = urlWidget.candidates[Number(btn.dataset.copyRelIdx)];
+      if (!c) return;
+      const aTag = `<a href="${c.url}" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; font-weight: 600;">${c.post.title}</a>`;
+      copyText(aTag, "내부링크 HTML을 복사했습니다.", e.currentTarget);
+    });
+  });
 
   document.getElementById("en-insight-input")?.addEventListener("input", (e) => {
     saveInsight(post.id, e.target.value);
@@ -1714,6 +2172,140 @@ function renderUsage() {
     .join("");
 }
 
+function renderRunsAnalytics(publishRuns) {
+  const pill = document.getElementById("analytics-summary-pill");
+  const kpiRow = document.getElementById("analytics-kpi-row");
+  const dailyEl = document.getElementById("chart-daily-posts");
+  const tokenEl = document.getElementById("chart-run-tokens");
+  if (!kpiRow || !dailyEl || !tokenEl) return;
+
+  // 최근 14일 날짜 키 생성 (독일/로컬 기준)
+  const days = [];
+  const today = new Date();
+  for (let i = 13; i >= 0; i -= 1) {
+    const d = new Date(today.getTime() - i * 86400000);
+    const key = d.toISOString().slice(0, 10);
+    days.push({ key, label: key.slice(5), ko: 0, en: 0 });
+  }
+  const dayMap = new Map(days.map((d) => [d.key, d]));
+  state.postsIndex.forEach((p) => {
+    const bucket = dayMap.get(String(p.date || "").slice(0, 10));
+    if (!bucket) return;
+    if (getBlogMeta(p).lang === "en") bucket.en += 1;
+    else bucket.ko += 1;
+  });
+
+  const total14Ko = days.reduce((s, d) => s + d.ko, 0);
+  const total14En = days.reduce((s, d) => s + d.en, 0);
+  const total14 = total14Ko + total14En;
+
+  const successRuns = publishRuns.filter((r) => r.status === "success").length;
+  const successRate = publishRuns.length ? Math.round((successRuns / publishRuns.length) * 100) : 0;
+  const tokenRuns = publishRuns.filter((r) => Number(r.token_usage?.total_tokens || 0) > 0);
+  const avgPerPostTok = tokenRuns.length
+    ? Math.round(
+        tokenRuns.reduce((s, r) => s + Number(r.token_usage.total_tokens) / Math.max(1, Number(r.generated_count || 1)), 0) /
+          tokenRuns.length
+      )
+    : 0;
+  const avgSeo = state.postsIndex.length
+    ? Math.round(state.postsIndex.reduce((s, p) => s + Number(p.seo_score || 0), 0) / state.postsIndex.length)
+    : 0;
+
+  if (pill) pill.textContent = `최근 14일 ${total14}편 생성`;
+  kpiRow.innerHTML = `
+    <div class="analytics-kpi">
+      <span>최근 14일 생성</span>
+      <strong>${total14}편</strong>
+      <small>SmartInfo ${total14Ko} · Global ${total14En}</small>
+    </div>
+    <div class="analytics-kpi">
+      <span>편당 평균 토큰</span>
+      <strong>${avgPerPostTok ? avgPerPostTok.toLocaleString("ko-KR") : "-"}</strong>
+      <small>실행 ${tokenRuns.length}회 평균</small>
+    </div>
+    <div class="analytics-kpi">
+      <span>전체 평균 SEO</span>
+      <strong>${avgSeo}점</strong>
+      <small>전체 ${state.postsIndex.length}편 기준</small>
+    </div>
+    <div class="analytics-kpi">
+      <span>자동 실행 성공률</span>
+      <strong>${successRate}%</strong>
+      <small>${successRuns} / ${publishRuns.length}회 성공</small>
+    </div>
+  `;
+
+  // 1) 14일 일별 생성 편수 스택 막대 SVG
+  const w1 = 440;
+  const h1 = 150;
+  const padB = 24;
+  const padT = 18;
+  const plotH1 = h1 - padB - padT;
+  const maxDay = Math.max(4, ...days.map((d) => d.ko + d.en));
+  const barW1 = 20;
+  const step1 = (w1 - 16) / days.length;
+  const bars1 = days
+    .map((d, i) => {
+      const x = 8 + i * step1 + (step1 - barW1) / 2;
+      const tot = d.ko + d.en;
+      const hKo = (d.ko / maxDay) * plotH1;
+      const hEn = (d.en / maxDay) * plotH1;
+      const yEn = padT + plotH1 - hEn;
+      const yKo = yEn - hKo;
+      const showLbl = i % 2 === 1 || i === days.length - 1;
+      return `
+        <g>
+          <title>${d.key}: SmartInfo ${d.ko}편 · Global Policy ${d.en}편 (총 ${tot}편)</title>
+          <rect x="${x.toFixed(1)}" y="${padT}" width="${barW1}" height="${plotH1}" rx="4" fill="currentColor" opacity="0.06" />
+          ${hEn > 0 ? `<rect x="${x.toFixed(1)}" y="${yEn.toFixed(1)}" width="${barW1}" height="${hEn.toFixed(1)}" rx="3" fill="#10b981" />` : ""}
+          ${hKo > 0 ? `<rect x="${x.toFixed(1)}" y="${yKo.toFixed(1)}" width="${barW1}" height="${hKo.toFixed(1)}" rx="3" fill="#2563eb" />` : ""}
+          ${tot > 0 ? `<text x="${(x + barW1 / 2).toFixed(1)}" y="${Math.max(11, yKo - 4).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">${tot}</text>` : ""}
+          ${showLbl ? `<text x="${(x + barW1 / 2).toFixed(1)}" y="${h1 - 6}" text-anchor="middle" font-size="9.5" fill="currentColor" opacity="0.6">${d.label}</text>` : ""}
+        </g>
+      `;
+    })
+    .join("");
+  dailyEl.innerHTML = `<svg viewBox="0 0 ${w1} ${h1}" role="img" aria-label="최근 14일 일별 글 생성 편수">${bars1}</svg>`;
+
+  // 2) 최근 실행별 토큰 추이 SVG (오래된 순 -> 최신 순)
+  const recentTok = tokenRuns.slice(0, 12).reverse();
+  if (!recentTok.length) {
+    tokenEl.innerHTML = `<div class="empty-state" style="padding:26px;">토큰 기록이 쌓이면 추이가 표시됩니다.</div>`;
+    return;
+  }
+  const maxTok = Math.max(100000, ...recentTok.map((r) => Number(r.token_usage?.total_tokens || 0)));
+  const step2 = (w1 - 16) / recentTok.length;
+  const barW2 = Math.min(24, Math.max(12, step2 - 8));
+  const bars2 = recentTok
+    .map((r, i) => {
+      const x = 8 + i * step2 + (step2 - barW2) / 2;
+      const tot = Number(r.token_usage?.total_tokens || 0);
+      const tTok = Number(r.topic_token_usage?.total_tokens || 0);
+      const pTok = Number(r.post_token_usage?.total_tokens || 0);
+      const splitOk = tTok > 0 || pTok > 0;
+      const hPost = ((splitOk ? pTok : tot) / maxTok) * plotH1;
+      const hTopic = ((splitOk ? tTok : 0) / maxTok) * plotH1;
+      const yPost = padT + plotH1 - hPost;
+      const yTopic = yPost - hTopic;
+      const kLbl = `${Math.round(tot / 1000)}k`;
+      const shortDate = String(r.finished_at || r.started_at || "").slice(5, 10);
+      const blogShort = getBlogMeta(r.blog || "smartinfo-desk").lang === "en" ? "GP" : "SI";
+      return `
+        <g>
+          <title>${shortDate} (${blogShort}): 총 ${tot.toLocaleString("ko-KR")} 토큰${splitOk ? ` (발굴 ${tTok.toLocaleString("ko-KR")} · 작성 ${pTok.toLocaleString("ko-KR")})` : ""}</title>
+          <rect x="${x.toFixed(1)}" y="${padT}" width="${barW2}" height="${plotH1}" rx="4" fill="currentColor" opacity="0.06" />
+          ${hPost > 0 ? `<rect x="${x.toFixed(1)}" y="${yPost.toFixed(1)}" width="${barW2}" height="${hPost.toFixed(1)}" rx="3" fill="#3b82f6" />` : ""}
+          ${hTopic > 0 ? `<rect x="${x.toFixed(1)}" y="${yTopic.toFixed(1)}" width="${barW2}" height="${hTopic.toFixed(1)}" rx="3" fill="#f59e0b" />` : ""}
+          <text x="${(x + barW2 / 2).toFixed(1)}" y="${Math.max(11, yTopic - 4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="currentColor">${kLbl}</text>
+          <text x="${(x + barW2 / 2).toFixed(1)}" y="${h1 - 6}" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.6">${blogShort}</text>
+        </g>
+      `;
+    })
+    .join("");
+  tokenEl.innerHTML = `<svg viewBox="0 0 ${w1} ${h1}" role="img" aria-label="최근 실행별 토큰 사용량 추이">${bars2}</svg>`;
+}
+
 function renderRuns() {
   const updatedEl = document.getElementById("runs-updated-at");
   if (updatedEl) {
@@ -1721,6 +2313,7 @@ function renderRuns() {
   }
 
   const publishRuns = getPublishRuns();
+  renderRunsAnalytics(publishRuns);
   const tbody = document.getElementById("runs-tbody");
   if (!publishRuns.length) {
     tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">아직 기록된 글 생성 실행 이력이 없습니다.</td></tr>`;
@@ -2038,9 +2631,44 @@ function bindEvents() {
     }
   });
 
+  const patInput = document.getElementById("gh-pat-input");
+  if (patInput && state.ghPat && !patInput.value) {
+    patInput.value = state.ghPat;
+  }
+  updateSyncUi();
+
+  document.getElementById("btn-sync-github-top")?.addEventListener("click", syncToGithubDb);
+  document.getElementById("btn-sync-gh-now")?.addEventListener("click", syncToGithubDb);
+
+  document.getElementById("btn-save-gh-pat")?.addEventListener("click", async () => {
+    const val = document.getElementById("gh-pat-input")?.value.trim() || "";
+    updateSyncUi("GitHub 저장소 연결 확인 중...");
+    try {
+      const info = await testGithubPat(val);
+      saveGhPat(val);
+      updateSyncUi(`연결 성공: ${info.full_name} (쓰기 권한 확인됨)`, "ok");
+      showToast("GitHub PAT를 저장하고 쓰기 권한을 확인했습니다.");
+    } catch (err) {
+      updateSyncUi(`연결 실패: ${err.message}`, "err");
+      showToast(`GitHub 연결 실패: ${err.message}`);
+    }
+  });
+
+  document.getElementById("btn-clear-gh-pat")?.addEventListener("click", () => {
+    saveGhPat("");
+    const inp = document.getElementById("gh-pat-input");
+    if (inp) inp.value = "";
+    showToast("저장된 GitHub PAT를 브라우저에서 삭제했습니다.");
+  });
+
   document.getElementById("btn-export-state")?.addEventListener("click", () => {
-    const payload = { published: state.publishedMap, skipped: state.skippedMap };
-    copyText(JSON.stringify(payload), "발행 완료·제외 상태 백업 데이터를 복사했습니다.");
+    const payload = {
+      published: state.publishedMap,
+      skipped: state.skippedMap,
+      urls: state.publishedUrlMap,
+      channels: state.channelMap,
+    };
+    copyText(JSON.stringify(payload), "발행 상태·URL·채널 체크 백업 데이터를 복사했습니다.");
   });
 
   document.getElementById("btn-import-state")?.addEventListener("click", () => {
@@ -2051,20 +2679,25 @@ function bindEvents() {
       if (typeof parsed !== "object" || Array.isArray(parsed) || parsed === null) {
         throw new Error("형식 오류");
       }
-      if (parsed.published || parsed.skipped) {
+      if (parsed.published || parsed.skipped || parsed.urls || parsed.channels) {
         state.publishedMap = { ...state.publishedMap, ...(parsed.published || {}) };
         state.skippedMap = { ...state.skippedMap, ...(parsed.skipped || {}) };
+        state.publishedUrlMap = { ...state.publishedUrlMap, ...(parsed.urls || {}) };
+        state.channelMap = { ...state.channelMap, ...(parsed.channels || {}) };
       } else {
         state.publishedMap = { ...state.publishedMap, ...parsed };
       }
       savePublishedMap();
       saveSkippedMap();
+      savePublishedUrlMap();
+      saveChannelMap();
+      updateSyncUi();
       renderStats();
       renderPostList();
       if (state.selectedPostId && state.postCache.has(state.selectedPostId)) {
         renderPostDetail(state.postCache.get(state.selectedPostId));
       }
-      showToast("발행 완료·제외 상태를 병합해 불러왔습니다.");
+      showToast("발행 상태·URL·채널 체크를 병합해 불러왔습니다.");
     } catch {
       showToast("올바른 JSON 형식이 아닙니다. 다시 확인해 주세요.");
     }
