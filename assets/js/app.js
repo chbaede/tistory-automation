@@ -25,6 +25,8 @@ const state = {
   analytics: null,
   analyticsFilterBlog: "all",
   analyticsDays: 30,
+  adsenseChartMetric: "earnings",
+  gscChartMetric: "clicks",
   history: [],
   historyLoaded: false,
   settingsViewLoaded: false,
@@ -2964,18 +2966,35 @@ function renderAnalyticsView() {
       <div class="analytics-kpi"><span>클릭당 단가 (CPC)</span><strong>${cpc.toFixed(3)} ${escapeHtml(cur)}</strong><small>${selBlog === "all" ? "전체 도메인 합산" : escapeHtml(getBlogMeta(selBlog).title)}</small></div>
     `;
     const adChartEl = document.getElementById("chart-adsense-daily");
+    const adTitleEl = document.getElementById("adsense-chart-title");
     const curSym = cur === "USD" ? "$" : cur === "EUR" ? "€" : "";
-    adChartEl.innerHTML = renderSimpleBarSvg(
-      rows,
-      "earnings",
-      "#10b981",
-      (v) => `${curSym}${formatMoneyCompact(v)}`,
-      (r) => `${r.date} · ${curSym}${Number(r.earnings || 0).toFixed(2)} ${cur} (PV ${r.page_views} · 클릭 ${r.clicks} · RPM ${curSym}${Number(r.rpm || 0).toFixed(2)})`,
-      { isCurrency: true }
-    );
+    if (state.adsenseChartMetric === "page_views") {
+      if (adTitleEl) adTitleEl.textContent = "일별 페이지뷰 (PV) 추이";
+      adChartEl.innerHTML = renderSimpleBarSvg(
+        rows,
+        "page_views",
+        "#2563eb",
+        (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v))),
+        (r) => `${r.date} · PV ${Number(r.page_views || 0).toLocaleString("ko-KR")} · 수익 ${curSym}${Number(r.earnings || 0).toFixed(2)} ${cur} · 클릭 ${r.clicks} · RPM ${curSym}${Number(r.rpm || 0).toFixed(2)}`
+      );
+    } else {
+      if (adTitleEl) adTitleEl.textContent = "일별 예상 수익 추이";
+      adChartEl.innerHTML = renderSimpleBarSvg(
+        rows,
+        "earnings",
+        "#10b981",
+        (v) => `${curSym}${formatMoneyCompact(v)}`,
+        (r) => `${r.date} · ${curSym}${Number(r.earnings || 0).toFixed(2)} ${cur} (PV ${r.page_views} · 클릭 ${r.clicks} · RPM ${curSym}${Number(r.rpm || 0).toFixed(2)})`,
+        { isCurrency: true }
+      );
+    }
     bindChartHoverReadout(adChartEl);
 
     const tbody = document.getElementById("adsense-blog-tbody");
+    let managedEarn = 0;
+    let managedPv = 0;
+    let managedImp = 0;
+    let managedClk = 0;
     const blogRows = getBlogs()
       .map((b) => {
         const bRows = sliceDays(ad.by_blog?.[b.id]?.daily || []);
@@ -2983,6 +3002,10 @@ function renderAnalyticsView() {
         const bpv = bRows.reduce((s, r) => s + Number(r.page_views || 0), 0);
         const bimp = bRows.reduce((s, r) => s + Number(r.impressions || 0), 0);
         const bclk = bRows.reduce((s, r) => s + Number(r.clicks || 0), 0);
+        managedEarn += be;
+        managedPv += bpv;
+        managedImp += bimp;
+        managedClk += bclk;
         const brpm = bpv > 0 ? (be / bpv) * 1000 : 0;
         const bctr = bimp > 0 ? (bclk / bimp) * 100 : 0;
         const cnt = pubCountByBlog[b.id] || 0;
@@ -2990,16 +3013,37 @@ function renderAnalyticsView() {
         return `
           <tr>
             <td>${getBlogBadgeHtml(b.id)}</td>
-            <td><strong>${be.toFixed(2)} ${escapeHtml(cur)}</strong></td>
+            <td><strong>${curSym}${be.toFixed(2)}</strong></td>
             <td>${bpv.toLocaleString("ko-KR")}</td>
-            <td>${brpm.toFixed(2)} ${escapeHtml(cur)}</td>
+            <td>${curSym}${brpm.toFixed(2)}</td>
             <td>${bctr.toFixed(2)}%</td>
-            <td>${cnt > 0 ? `${perPost.toFixed(2)} ${escapeHtml(cur)} <small style="opacity:.65">(${cnt}편)</small>` : "-"}</td>
+            <td>${cnt > 0 ? `${curSym}${perPost.toFixed(2)} <small style="opacity:.65">(${cnt}편)</small>` : "-"}</td>
           </tr>
         `;
       })
       .join("");
-    tbody.innerHTML = blogRows || `<tr><td colspan="6" class="empty-cell">도메인별 수익 데이터가 없습니다.</td></tr>`;
+    const allRows = sliceDays(ad.daily || []);
+    const allEarn = allRows.reduce((s, r) => s + Number(r.earnings || 0), 0);
+    const allPv = allRows.reduce((s, r) => s + Number(r.page_views || 0), 0);
+    const allImp = allRows.reduce((s, r) => s + Number(r.impressions || 0), 0);
+    const allClk = allRows.reduce((s, r) => s + Number(r.clicks || 0), 0);
+    const otherEarn = Math.max(0, allEarn - managedEarn);
+    const otherPv = Math.max(0, allPv - managedPv);
+    const otherImp = Math.max(0, allImp - managedImp);
+    const otherClk = Math.max(0, allClk - managedClk);
+    const otherRpm = otherPv > 0 ? (otherEarn / otherPv) * 1000 : 0;
+    const otherCtr = otherImp > 0 ? (otherClk / otherImp) * 100 : 0;
+    const otherRow = otherPv > 0 || otherEarn >= 0.01
+      ? `<tr class="table-sub-row">
+          <td><span class="muted-tag">계정 내 기타 도메인</span></td>
+          <td>${curSym}${otherEarn.toFixed(2)}</td>
+          <td>${otherPv.toLocaleString("ko-KR")}</td>
+          <td>${curSym}${otherRpm.toFixed(2)}</td>
+          <td>${otherCtr.toFixed(2)}%</td>
+          <td>-</td>
+        </tr>`
+      : "";
+    tbody.innerHTML = (blogRows + otherRow) || `<tr><td colspan="6" class="empty-cell">도메인별 수익 데이터가 없습니다.</td></tr>`;
   }
 
   // 2) GA4 렌더링 (설정된 경우에만)
@@ -3014,7 +3058,10 @@ function renderAnalyticsView() {
     const avgDur = sess > 0 ? wDur / sess : 0;
     const engRate = sess > 0 ? (eng / sess) * 100 : 0;
 
-    document.getElementById("ga4-meta-pill").textContent = `최근 ${days}일 · ${Object.keys(ga.by_blog || {}).length}개 속성 연동`;
+    const gaZero = users === 0 && sess === 0;
+    document.getElementById("ga4-meta-pill").textContent = gaZero
+      ? `연동 정상 · 신규 속성 데이터 수집 대기 (24~48h)`
+      : `최근 ${days}일 · ${Object.keys(ga.by_blog || {}).length}개 속성 연동`;
     document.getElementById("ga4-kpi-row").innerHTML = `
       <div class="analytics-kpi"><span>순방문자 (활성 사용자)</span><strong>${users.toLocaleString("ko-KR")}명</strong><small>일평균 ${Math.round(users / Math.max(1, rows.length)).toLocaleString("ko-KR")}명</small></div>
       <div class="analytics-kpi"><span>세션 · 페이지뷰</span><strong>${pvs.toLocaleString("ko-KR")}</strong><small>세션 ${sess.toLocaleString("ko-KR")} (세션당 ${(pvs / Math.max(1, sess)).toFixed(2)}p)</small></div>
@@ -3085,13 +3132,26 @@ function renderAnalyticsView() {
       <div class="analytics-kpi"><span>평균 게재순위</span><strong>${avgPos > 0 ? `${avgPos.toFixed(1)}위` : "-"}</strong><small>낮을수록 상위 노출</small></div>
     `;
     const gscChartEl = document.getElementById("chart-gsc-daily");
-    gscChartEl.innerHTML = renderSimpleBarSvg(
-      rows,
-      "clicks",
-      "#8b5cf6",
-      (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v))),
-      (r) => `${r.date} · 클릭 ${r.clicks}회 · 노출 ${r.impressions}회 · CTR ${r.ctr}% · 평균 ${r.position}위`
-    );
+    const gscTitleEl = document.getElementById("gsc-chart-title");
+    if (state.gscChartMetric === "impressions") {
+      if (gscTitleEl) gscTitleEl.textContent = "일별 구글 검색 노출 추이";
+      gscChartEl.innerHTML = renderSimpleBarSvg(
+        rows,
+        "impressions",
+        "#0ea5e9",
+        (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v))),
+        (r) => `${r.date} · 노출 ${Number(r.impressions || 0).toLocaleString("ko-KR")}회 · 클릭 ${r.clicks}회 · CTR ${r.ctr}% · 평균 ${r.position}위`
+      );
+    } else {
+      if (gscTitleEl) gscTitleEl.textContent = "일별 구글 검색 클릭 추이";
+      gscChartEl.innerHTML = renderSimpleBarSvg(
+        rows,
+        "clicks",
+        "#8b5cf6",
+        (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v))),
+        (r) => `${r.date} · 클릭 ${r.clicks}회 · 노출 ${r.impressions}회 · CTR ${r.ctr}% · 평균 ${r.position}위`
+      );
+    }
     bindChartHoverReadout(gscChartEl);
 
     const opps = selBlog === "all" ? gsc.opportunities || [] : gsc.by_blog?.[selBlog]?.opportunities || [];
@@ -3365,6 +3425,26 @@ function bindEvents() {
     btn.addEventListener("click", () => {
       state.analyticsDays = Number(btn.dataset.days || 30);
       document.querySelectorAll("#analytics-period-seg .seg-btn").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+      renderAnalyticsView();
+    });
+  });
+
+  // AdSense / Search Console 그래프 지표 전환 토글
+  document.querySelectorAll("#adsense-metric-toggle .mini-toggle-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.adsenseChartMetric = btn.dataset.metric || "earnings";
+      document.querySelectorAll("#adsense-metric-toggle .mini-toggle-btn").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+      renderAnalyticsView();
+    });
+  });
+  document.querySelectorAll("#gsc-metric-toggle .mini-toggle-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.gscChartMetric = btn.dataset.metric || "clicks";
+      document.querySelectorAll("#gsc-metric-toggle .mini-toggle-btn").forEach((b) => {
         b.classList.toggle("active", b === btn);
       });
       renderAnalyticsView();
