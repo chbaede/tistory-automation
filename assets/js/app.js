@@ -934,6 +934,9 @@ function renderBlogFilterTabs() {
 function getPostRegion(post) {
   const raw = String(post?.region || "").trim().toUpperCase();
   const text = `${post?.id || ""} ${post?.title || ""} ${post?.policy_name || ""}`.toLowerCase();
+  if (raw === "KR" || raw === "KO" || /\b(?:south korea|korea|korean|hyundai|kia|genesis|pleos|motie|lg energy|sk on|samsung sdi)\b/i.test(text)) {
+    return "KR";
+  }
   if (raw === "CN" || /\b(?:china|chinese|byd|xpeng|leapmotor|nio|xiaomi|li auto|miit)\b/i.test(text)) {
     return "CN";
   }
@@ -961,6 +964,7 @@ function renderRegionFilterBar() {
     EU: "🇪🇺 EU",
     DE: "🇩🇪 DE",
     CN: "🇨🇳 CN",
+    KR: "🇰🇷 KR",
   };
   const cnt = { all: blogPosts.length };
   blogRegions.forEach((r) => {

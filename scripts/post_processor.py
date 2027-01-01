@@ -783,6 +783,8 @@ def cmd_process_post(args: argparse.Namespace) -> None:
     summary_bullets = (ko_summary.get("bullets", [])[:5] if isinstance(ko_summary, dict) else []) or raw_post.get("summary_bullets", [])
 
     region_val = raw_post.get("region") or topic.get("region") or ("KR" if lang == "ko" else "GLOBAL")
+    if str(region_val).strip().upper() == "KO":
+        region_val = "KR"
     title_val = raw_post["title"].strip()
     alt_titles_val = [t.strip() for t in raw_post.get("alt_titles", []) if str(t).strip()]
     allow_shorts = bool(blog_cfg.get("enable_shorts", blog_id == "global-policy"))
@@ -796,10 +798,11 @@ def cmd_process_post(args: argparse.Namespace) -> None:
             "UK": r"\b(?:U\.?K\.?|United Kingdom|Britain|British|England|Scotland|Wales)\b",
             "DE": r"\b(?:Germany|German|Deutschland)\b",
             "CN": r"\b(?:China|Chinese|PRC)\b",
+            "KR": r"\b(?:South Korea|Korea|Korean|ROK)\b",
             "EU": r"\b(?:EU|Europe|European|Germany|German|France|French|Netherlands|Dutch|Spain|Spanish|Italy|Italian|Ireland|Irish|Austria|Belgium|Poland|Sweden|Denmark|Portugal|Finland|Greece|Czech)\b",
         }
-        region_label_map = {"US": "US", "UK": "UK", "EU": "EU", "DE": "Germany", "CN": "China"}
-        region_flag_map = {"US": "🇺🇸", "UK": "🇬🇧", "EU": "🇪🇺", "DE": "🇩🇪", "CN": "🇨🇳"}
+        region_label_map = {"US": "US", "UK": "UK", "EU": "EU", "DE": "Germany", "CN": "China", "KR": "South Korea"}
+        region_flag_map = {"US": "🇺🇸", "UK": "🇬🇧", "EU": "🇪🇺", "DE": "🇩🇪", "CN": "🇨🇳", "KR": "🇰🇷"}
 
         def ensure_region_in_title(t: str, reg: str) -> str:
             pat = region_patterns.get(reg)

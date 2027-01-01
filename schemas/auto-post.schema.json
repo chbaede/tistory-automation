@@ -20,17 +20,17 @@
   "properties": {
     "title": {
       "type": "string",
-      "description": "45-68 char SEO title that explicitly includes the country/region name (US, Germany, EU, or China)"
+      "description": "45-68 char SEO title that explicitly includes the country/region name (US, Germany, EU, China, or South Korea/Korea)"
     },
     "alt_titles": {
       "type": "array",
       "items": { "type": "string" },
       "minItems": 2,
       "maxItems": 3,
-      "description": "2-3 alternative SEO titles, each explicitly including US, Germany, EU, or China"
+      "description": "2-3 alternative SEO titles, each explicitly including US, Germany, EU, China, or South Korea/Korea"
     },
     "meta_description": { "type": "string" },
-    "region": { "type": "string", "enum": ["US", "DE", "EU", "CN"] },
+    "region": { "type": "string", "enum": ["US", "DE", "EU", "CN", "KR"] },
     "category": {
       "type": "string",
       "enum": [
