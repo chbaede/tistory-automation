@@ -3027,14 +3027,29 @@ function renderAnalyticsView() {
     }
   }
 
-  // 5) 미연동 소스 설정 가이드 (3개 모두 연동되면 자동 숨김, 1~2개 연동 시 접이식, 0개 연동 시 펼침)
+  // 5) 오류 진단 배너 + 미연동 소스 설정 가이드
+  const errItems = [];
+  [
+    ["AdSense", ad],
+    ["GA4", ga],
+    ["Search Console", gsc],
+  ].forEach(([name, blk]) => {
+    if (blk?.configured && blk?.status === "error") {
+      const msg = blk.error || (Array.isArray(blk.errors) ? blk.errors.join(" / ") : "수집 오류");
+      errItems.push(`<li><strong>${name}:</strong> ${escapeHtml(String(msg).slice(0, 260))}</li>`);
+    }
+  });
+  const errBannerHtml = errItems.length
+    ? `<div class="panel" style="margin-bottom:14px; border-left:4px solid #ef4444;"><h3 style="margin:0 0 8px; color:#dc2626;">연동 오류 진단 (${errItems.length}건)</h3><ul style="margin:0; padding-left:18px; font-size:13px; line-height:1.6;">${errItems.join("")}</ul></div>`
+    : "";
+
   const missing = [];
   if (!adOn) missing.push("Google AdSense");
   if (!gaOn) missing.push("Google Analytics 4 (GA4)");
   if (!gscOn) missing.push("Google Search Console");
 
   if (!missing.length) {
-    setupContainer.innerHTML = "";
+    setupContainer.innerHTML = errBannerHtml;
     return;
   }
 
@@ -3093,14 +3108,14 @@ chmod +x ~/tistory-automation-runner/*.sh
   `;
 
   if (anyOn) {
-    setupContainer.innerHTML = `
+    setupContainer.innerHTML = `${errBannerHtml}
       <details class="panel setup-details">
         <summary>미연동 데이터 소스 추가 연결하기 (${missing.join(" · ")})</summary>
         <div style="margin-top:14px;">${setupBodyHtml}</div>
       </details>
     `;
   } else {
-    setupContainer.innerHTML = `
+    setupContainer.innerHTML = `${errBannerHtml}
       <div class="panel">
         <div class="panel-inline-head">
           <h3>Google AdSense · GA4 · Search Console 연동 안내</h3>

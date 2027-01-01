@@ -464,7 +464,10 @@ def fetch_ga4(
                 "top_pages": b_pages,
             }
         except Exception as e:
-            errors.append(f"{bid}: {e}")
+            msg = str(e)
+            if "403" in msg and len(prop_id) >= 10:
+                msg = f"HTTP 403 (입력값 {prop_id}은 11자리 스트림 ID로 보입니다. GA4 '관리 → 속성 설정 → 속성 세부정보'의 9자리 속성 ID를 입력하세요)"
+            errors.append(f"{bid}: {msg}")
 
     daily_all = []
     for k in sorted(daily_all_map.keys()):
@@ -516,10 +519,40 @@ def fetch_gsc(
     end_date: dt.date,
 ) -> dict[str, Any]:
     headers = {"Authorization": f"Bearer {token}"}
-    blog_sites: dict[str, str] = {}
+    blog_sites: dict[str, tuple[str, str | None]] = {}
     analytics_cfg = settings.get("analytics", {})
     gsc_cfg_map = analytics_cfg.get("gsc_sites", {}) or {}
     gsc_auto = os.environ.get("GOOGLE_GSC_ENABLED", "").strip().lower() in ("1", "true", "yes", "on")
+
+    # 계정에 실제 등록·인증된 Search Console 사이트 목록 조회 (자동 매칭용)
+    verified_sites: list[str] = []
+    try:
+        sites_resp = http_json("https://www.googleapis.com/webmasters/v3/sites", headers=headers)
+        verified_sites = [
+            s.get("siteUrl", "")
+            for s in (sites_resp.get("siteEntry") or [])
+            if s.get("siteUrl") and s.get("permissionLevel") != "siteUnverifiedUser"
+        ]
+    except Exception:
+        verified_sites = []
+
+    def resolve_verified_site(configured_site: str, blog_url: str) -> tuple[str, str | None]:
+        """설정값 또는 도메인으로 실제 인증된 GSC 사이트와 선택적 페이지 필터를 결정합니다."""
+        dom = extract_domain(blog_url)
+        if configured_site and (not verified_sites or configured_site in verified_sites):
+            return configured_site, None
+        if dom and verified_sites:
+            for cand in (f"https://{dom}/", f"http://{dom}/", f"sc-domain:{dom}"):
+                if cand in verified_sites:
+                    return cand, None
+            # 루트 도메인 속성(예: sc-domain:yocto.co.kr)이 인증된 경우 서브도메인 필터 적용
+            parts = dom.split(".")
+            for i in range(1, len(parts) - 1):
+                root_dom = ".".join(parts[i:])
+                sc_root = f"sc-domain:{root_dom}"
+                if sc_root in verified_sites:
+                    return sc_root, dom
+        return configured_site, None
 
     for b in blogs:
         bid = b["id"]
@@ -531,7 +564,9 @@ def fetch_gsc(
         if not site and gsc_auto and b.get("url"):
             site = b["url"]
         if site:
-            blog_sites[bid] = site
+            resolved, page_filter = resolve_verified_site(site, b.get("url", ""))
+            if resolved:
+                blog_sites[bid] = (resolved, page_filter)
 
     if not blog_sites:
         return {"configured": False, "status": "unconfigured"}
@@ -542,22 +577,29 @@ def fetch_gsc(
     opportunities_all: list[dict[str, Any]] = []
     errors: list[str] = []
 
-    for bid, site_url in blog_sites.items():
+    for bid, (site_url, page_filter) in blog_sites.items():
         enc_site = urllib.parse.quote(site_url, safe="")
         endpoint = f"https://www.googleapis.com/webmasters/v3/sites/{enc_site}/searchAnalytics/query"
+        base_filter = (
+            [{"filters": [{"dimension": "page", "operator": "contains", "expression": page_filter}]}]
+            if page_filter
+            else None
+        )
+
+        def qbody(dims: list[str], limit: int) -> dict[str, Any]:
+            b_obj: dict[str, Any] = {
+                "startDate": fmt_date(start_date),
+                "endDate": fmt_date(end_date),
+                "dimensions": dims,
+                "rowLimit": limit,
+            }
+            if base_filter:
+                b_obj["dimensionFilterGroups"] = base_filter
+            return b_obj
+
         try:
             # 1) 일별 추이
-            r_daily = http_json(
-                endpoint,
-                method="POST",
-                headers=headers,
-                body={
-                    "startDate": fmt_date(start_date),
-                    "endDate": fmt_date(end_date),
-                    "dimensions": ["date"],
-                    "rowLimit": 60,
-                },
-            )
+            r_daily = http_json(endpoint, method="POST", headers=headers, body=qbody(["date"], 60))
             b_daily = []
             for row in r_daily.get("rows", []) or []:
                 d_str = row["keys"][0]
@@ -575,17 +617,7 @@ def fetch_gsc(
                 agg["pos_weighted"] += pos * max(1, imp)
 
             # 2) 상위 검색어 + SEO 개선 기회 키워드
-            r_q = http_json(
-                endpoint,
-                method="POST",
-                headers=headers,
-                body={
-                    "startDate": fmt_date(start_date),
-                    "endDate": fmt_date(end_date),
-                    "dimensions": ["query"],
-                    "rowLimit": 60,
-                },
-            )
+            r_q = http_json(endpoint, method="POST", headers=headers, body=qbody(["query"], 60))
             b_queries = []
             b_opps = []
             for row in r_q.get("rows", []) or []:
@@ -606,17 +638,7 @@ def fetch_gsc(
             opportunities_all.extend(b_opps[:10])
 
             # 3) 상위 페이지
-            r_p = http_json(
-                endpoint,
-                method="POST",
-                headers=headers,
-                body={
-                    "startDate": fmt_date(start_date),
-                    "endDate": fmt_date(end_date),
-                    "dimensions": ["page"],
-                    "rowLimit": 15,
-                },
-            )
+            r_p = http_json(endpoint, method="POST", headers=headers, body=qbody(["page"], 15))
             b_pages = []
             for row in r_p.get("rows", []) or []:
                 b_pages.append(
@@ -648,7 +670,10 @@ def fetch_gsc(
                 "top_pages": b_pages,
             }
         except Exception as e:
-            errors.append(f"{bid}: {e}")
+            msg = str(e)
+            if "403" in msg and len(prop_id) >= 10:
+                msg = f"HTTP 403 (입력값 {prop_id}은 11자리 스트림 ID로 보입니다. GA4 '관리 → 속성 설정 → 속성 세부정보'의 9자리 속성 ID를 입력하세요)"
+            errors.append(f"{bid}: {msg}")
 
     daily_all = []
     for k in sorted(daily_all_map.keys()):
@@ -946,6 +971,29 @@ def cmd_fetch(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_inspect(args: argparse.Namespace) -> None:
+    client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+    refresh_token = os.environ.get("GOOGLE_REFRESH_TOKEN", "").strip()
+    if not (client_id and client_secret and refresh_token):
+        print("GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN 이 필요합니다.", file=sys.stderr)
+        sys.exit(1)
+    token = get_access_token(client_id, client_secret, refresh_token)
+    headers = {"Authorization": f"Bearer {token}"}
+    out: dict[str, Any] = {}
+    try:
+        accts = http_json("https://adsense.googleapis.com/v2/accounts", headers=headers)
+        out["adsense_accounts"] = [a.get("name") for a in (accts.get("accounts") or [])]
+    except Exception as e:
+        out["adsense_error"] = str(e)
+    try:
+        sites = http_json("https://www.googleapis.com/webmasters/v3/sites", headers=headers)
+        out["gsc_sites"] = sites.get("siteEntry") or []
+    except Exception as e:
+        out["gsc_error"] = str(e)
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Google AdSense · GA4 · Search Console 통합 수집기")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -962,6 +1010,9 @@ def main() -> None:
 
     p_fetch = sub.add_parser("fetch", help="설정된 Google API 데이터 수집 및 분석")
     p_fetch.set_defaults(func=cmd_fetch)
+
+    p_insp = sub.add_parser("inspect", help="연결된 AdSense 계정 및 Search Console 사이트 목록 확인")
+    p_insp.set_defaults(func=cmd_inspect)
 
     args = parser.parse_args()
     args.func(args)
