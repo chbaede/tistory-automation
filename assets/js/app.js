@@ -2779,7 +2779,7 @@ function renderAnalyticsView() {
 
   if (pillsEl) pillsEl.innerHTML = activeLabels.join("");
   updatedEl.textContent = data?.updated_at && anyOn
-    ? `최종 수집: ${formatDateTimeBerlin(data.updated_at)}`
+    ? `최종 수집: ${formatKst(data.updated_at)}`
     : "연동된 소스 없음";
 
   if (filterBar) filterBar.hidden = !anyOn;
