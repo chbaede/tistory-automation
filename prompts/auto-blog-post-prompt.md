@@ -36,7 +36,7 @@ Wrap the entire article in a single container:
 - No AI clichés (*"In conclusion"*, *"It is important to note"*, *"Delve into"*, *"Navigating the landscape"*, *"Game-changer"*, *"A paradigm shift in the ever-evolving..."*).
 
 ### Exact Section Flow
-1. **Opening Hook (2 short paragraphs)**: State what just happened (exact date & headline figures), **why it matters right now as of {{TODAY_DATE}}**, and who in the automotive value chain is immediately affected, naturally including `{{MAIN_KEYWORD}}` within the first 100 words.
+1. **Opening Hook (2 short paragraphs)**: State what just happened (exact date & headline figures), **why it matters right now as of {{TODAY_DATE}}**, and who in the automotive value chain is immediately affected, naturally including `{{MAIN_KEYWORD}}` within the first 100 words. Lead with a crisp **40–55 word direct-answer summary** (official figures clearly distinguished from preliminary/consensus estimates) optimized for Google News, Discover, and AI Overviews.
 2. **TL;DR — 3 Executive Takeaways + Quick-Jump TOC**: Styled callout box (`background: #f8fafc; border-left: 4px solid #1d4ed8; ...`) with 3 crisp data-backed bullets followed by an anchor-linked TOC (`<a href="#sec-1">...</a>` matching `id="sec-1"` on each `<h2>`).
 3. `<!-- AD_SLOT_DISPLAY_1 -->`
 4. **`<h2 id="sec-1">What Changed: Key Figures & Before vs. After Breakdown</h2>`**: Responsive `<div style="overflow-x:auto;"><table ...>` comparing `Metric / Area | Prior Baseline | New Development ({{TODAY_YEAR}}) | Impact` (or OEM/spec comparison table) followed by clear, concrete analytical commentary with at least 2–3 quantitative real-world examples (cost per vehicle, margin impact, compliance penalty, volume delta, or SDV stack impact).

@@ -19,10 +19,13 @@ const state = {
   vaultBaseKey: null,
   vaultBaseKeyPw: null,
   postsIndex: [],
+  postsById: new Map(),
   runs: [],
   runsUpdatedAt: "",
+  runsRendered: false,
   usage: null,
   analytics: null,
+  analyticsRendered: false,
   analyticsFilterBlog: "all",
   analyticsDays: 30,
   adsenseChartMetric: "earnings",
@@ -72,7 +75,7 @@ function getPostPublishedUrl(postId) {
   if (Object.prototype.hasOwnProperty.call(state.publishedUrlMap, postId)) {
     return state.publishedUrlMap[postId] || "";
   }
-  const entry = state.postsIndex.find((p) => p.id === postId);
+  const entry = state.postsById.get(postId);
   return entry?.published_url || "";
 }
 
@@ -148,10 +151,41 @@ function isSkipped(postId) {
 }
 
 function getDbPostStatus(postId) {
-  const entry = state.postsIndex.find((p) => p.id === postId);
+  const entry = state.postsById.get(postId);
   const st = entry?.status;
   if (st === "published" || st === "skipped") return st;
   return null;
+}
+
+function pruneSyncedLocalState() {
+  let pubChanged = false;
+  let skipChanged = false;
+  let urlChanged = false;
+  state.postsIndex.forEach((p) => {
+    const dbSt = p.status || "pending";
+    const id = p.id;
+    if (dbSt === "published" && state.publishedMap[id] && state.publishedMap[id] !== "__pending__") {
+      delete state.publishedMap[id];
+      pubChanged = true;
+    } else if (dbSt === "pending" && state.publishedMap[id] === "__pending__") {
+      delete state.publishedMap[id];
+      pubChanged = true;
+    }
+    if (dbSt === "skipped" && state.skippedMap[id]) {
+      delete state.skippedMap[id];
+      skipChanged = true;
+    }
+    if (
+      Object.prototype.hasOwnProperty.call(state.publishedUrlMap, id) &&
+      (state.publishedUrlMap[id] || "") === (p.published_url || "")
+    ) {
+      delete state.publishedUrlMap[id];
+      urlChanged = true;
+    }
+  });
+  if (pubChanged) savePublishedMap();
+  if (skipChanged) saveSkippedMap();
+  if (urlChanged) savePublishedUrlMap();
 }
 
 function getPostStatus(postId) {
@@ -436,6 +470,9 @@ async function copyText(text, successMsg, triggerBtn = null) {
     triggerBtn.dataset.origLabel = prev;
     triggerBtn.textContent = "✓ 복사됨";
     triggerBtn.classList.add("copied-flash");
+    if (triggerBtn.closest(".copy-action-stack, .copy-action-bar")) {
+      triggerBtn.classList.add("copied-done");
+    }
     clearTimeout(triggerBtn._copyTimer);
     triggerBtn._copyTimer = setTimeout(() => {
       triggerBtn.textContent = prev;
@@ -534,7 +571,7 @@ function updateSyncUi(customMsg = null, statusCls = "") {
     if (state.ghPat) {
       topBtn.hidden = false;
       topBtn.classList.toggle("has-dirty", dirty > 0);
-      topBtn.textContent = dirty > 0 ? `GitHub DB 동기화 (${dirty})` : "GitHub DB 동기화";
+      topBtn.textContent = dirty > 0 ? `DB 동기화 (${dirty})` : "DB 동기화";
     } else {
       topBtn.hidden = true;
     }
@@ -656,6 +693,7 @@ async function syncToGithubDb() {
 
     // 메모리 DB 갱신 및 동기화된 로컬 오버라이드 정리
     state.postsIndex = parsed.posts || state.postsIndex;
+    state.postsById = new Map(state.postsIndex.map((p) => [p.id, p]));
     state.publishedMap = {};
     state.skippedMap = {};
     state.publishedUrlMap = {};
@@ -779,6 +817,8 @@ async function loadAllData() {
   state.postCache.clear();
   state.historyLoaded = false;
   state.settingsViewLoaded = false;
+  state.runsRendered = false;
+  state.analyticsRendered = false;
 
   try {
     // 초기 화면에 꼭 필요한 데이터만 우선 병렬 로드 (모바일 복호화 속도 최적화)
@@ -792,20 +832,29 @@ async function loadAllData() {
 
     state.settings = settings;
     state.postsIndex = indexData.posts || [];
+    state.postsById = new Map(state.postsIndex.map((p) => [p.id, p]));
     state.runs = runsData.runs || [];
     state.runsUpdatedAt = runsData.updated_at || "";
     state.usage = usageData;
     state.analytics = analyticsData;
 
+    pruneSyncedLocalState();
     applySettingsLinks();
     populateMonthFilter();
     populateCategoryFilter();
     renderStats();
     renderPostList();
-    renderUsage();
-    renderRuns();
-    renderAnalyticsView();
     updateSyncUi();
+
+    if (state.activeView === "runs") {
+      renderUsage();
+      renderRuns();
+      state.runsRendered = true;
+    }
+    if (state.activeView === "analytics") {
+      renderAnalyticsView();
+      state.analyticsRendered = true;
+    }
 
     const filteredInitial = getFilteredPosts();
     if (filteredInitial.length > 0) {
@@ -1154,6 +1203,7 @@ function renderNextRunsStrip() {
 }
 
 function renderStats() {
+  state.analyticsRendered = false;
   const total = state.postsIndex.length;
   const publishedCount = state.postsIndex.filter((p) => isEffectivePublished(p.id)).length;
   const skippedCount = state.postsIndex.filter((p) => isEffectiveSkipped(p.id)).length;
@@ -1329,7 +1379,7 @@ function updateStatusTabCounts() {
     if (counts[st] != null) counts[st] += 1;
   });
   const labels = { all: "전체", pending: "대기", published: "완료", skipped: "제외" };
-  document.querySelectorAll(".segmented .seg-btn").forEach((btn) => {
+  document.querySelectorAll("#view-posts .segmented .seg-btn").forEach((btn) => {
     const st = btn.dataset.status;
     if (labels[st]) {
       btn.innerHTML = `${labels[st]} <span class="seg-cnt">${counts[st] ?? 0}</span>`;
@@ -1351,7 +1401,7 @@ function applyStatusFilter(status, resetOthers = false) {
     if (cSel) cSel.value = "all";
   }
   state.filterStatus = status;
-  document.querySelectorAll(".segmented .seg-btn").forEach((b) => {
+  document.querySelectorAll("#view-posts .segmented .seg-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.status === status);
   });
   renderPostList();
@@ -1363,7 +1413,7 @@ function applyStatusFilter(status, resetOthers = false) {
 
 async function fetchAndCachePost(postId) {
   if (state.postCache.has(postId)) return state.postCache.get(postId);
-  const idxEntry = state.postsIndex.find((p) => p.id === postId);
+  const idxEntry = state.postsById.get(postId);
   const dataFile = idxEntry?.data_file || `data/posts/${postId}.json`;
   const fullPost = await fetchJson(dataFile);
   if (fullPost.html_b64) {
@@ -1611,6 +1661,29 @@ function buildRelatedInternalLinksHtml(post) {
   };
 }
 
+function buildShortsCommandBundle(post) {
+  const sh = post?.youtube_shorts;
+  if (!sh || !Array.isArray(sh.cards) || sh.cards.length === 0) return null;
+  const slug = sh.slug || post.id;
+  const jsonFile = `${slug}.json`;
+  const fallbackFlag =
+    post.region === "US" ? "🇺🇸" : post.region === "UK" ? "🇬🇧" : post.region === "DE" ? "🇩🇪" : "🇪🇺";
+  const cardGenPayload = {
+    slug,
+    region: post.region || "",
+    title: sh.title || post.title,
+    blog_url: sh.blog_url || "https://policy.yocto.co.kr/",
+    brand: sh.brand || "GLOBAL POLICY BRIEF",
+    flag: sh.flag || fallbackFlag,
+    cards: sh.cards,
+  };
+  const pureJsonStr = JSON.stringify(cardGenPayload, null, 2);
+  const writeFileCmd = `cat <<'EOF' > ${jsonFile}\n${pureJsonStr}\nEOF`;
+  const runCmd = `python3 card_gen.py ${jsonFile}`;
+  const oneShotCmd = `${writeFileCmd}\n${runCmd}`;
+  return { sh, slug, jsonFile, pureJsonStr, writeFileCmd, runCmd, oneShotCmd };
+}
+
 function renderPostDetail(post) {
   const status = getPostStatus(post.id);
   const done = status === "published";
@@ -1676,6 +1749,7 @@ function renderPostDetail(post) {
         <div class="copy-action-row">
           <button type="button" class="channel-check ${chShortsDone ? "checked" : ""}" id="chk-ch-shorts" title="YouTube Shorts 업로드 체크" ${hasShorts ? "" : "disabled"}>${chShortsDone ? "✓" : ""}</button>
           <span class="channel-label"><span class="channel-dot shorts"></span>YouTube Shorts</span>
+          <button type="button" class="btn-primary" id="act-yt-oneshot" ${hasShorts ? "" : "disabled"}>JSON+MP4 커맨드 복사</button>
           <button type="button" class="btn-secondary" id="act-yt-title" ${hasShorts ? "" : "disabled"}>1. 제목 복사</button>
           <button type="button" class="btn-secondary" id="act-yt-desc" ${hasShorts ? "" : "disabled"}>2. 설명 복사</button>
           <button type="button" class="btn-secondary" id="act-yt-pin" ${hasShorts ? "" : "disabled"}>3. 댓글 복사</button>
@@ -1793,11 +1867,16 @@ function renderPostDetail(post) {
     });
   });
 
+  let insightTimer = null;
   document.getElementById("en-insight-input")?.addEventListener("input", (e) => {
-    saveInsight(post.id, e.target.value);
-    if (["preview", "both", "html"].includes(state.activePostTab)) {
-      renderPostTabPanel(post);
-    }
+    const val = e.target.value;
+    saveInsight(post.id, val);
+    clearTimeout(insightTimer);
+    insightTimer = setTimeout(() => {
+      if (["preview", "both", "html"].includes(state.activePostTab)) {
+        renderPostTabPanel(post);
+      }
+    }, 180);
   });
   document.getElementById("act-copy-title").addEventListener("click", (e) => {
     copyText(post.title, "제목을 복사했습니다.", e.currentTarget);
@@ -1819,9 +1898,18 @@ function renderPostDetail(post) {
   if (showMultiChannel) {
     const sh = post.youtube_shorts || {};
     const th = post.threads_post || {};
+    const shBundle = buildShortsCommandBundle(post);
     document.getElementById("chk-ch-blog")?.addEventListener("click", () => toggleChannelDone(post.id, "blog"));
     document.getElementById("chk-ch-shorts")?.addEventListener("click", () => toggleChannelDone(post.id, "shorts"));
     document.getElementById("chk-ch-threads")?.addEventListener("click", () => toggleChannelDone(post.id, "threads"));
+    document.getElementById("act-yt-oneshot")?.addEventListener("click", (e) => {
+      if (!shBundle) return;
+      copyText(
+        shBundle.oneShotCmd,
+        `MacBook 터미널 붙여넣기용 전체 커맨드(${shBundle.jsonFile} 생성 + MP4 실행)를 복사했습니다.`,
+        e.currentTarget
+      );
+    });
     document.getElementById("act-yt-title")?.addEventListener("click", (e) => {
       copyText(sh.youtube_title || sh.title || "", "YouTube Shorts 제목을 복사했습니다.", e.currentTarget);
     });
@@ -1902,29 +1990,12 @@ function renderPostTabPanel(post) {
   }
 
   if (state.activePostTab === "shorts") {
-    const sh = post.youtube_shorts;
-    if (!sh || !Array.isArray(sh.cards) || sh.cards.length === 0) {
+    const bundle = buildShortsCommandBundle(post);
+    if (!bundle) {
       panel.innerHTML = `<div class="detail-empty"><p>이 글에는 아직 YouTube Shorts JSON 데이터가 없습니다. 새로 생성되는 Global Policy 글부터 자동 생성됩니다.</p></div>`;
       return;
     }
-
-    const slug = sh.slug || post.id;
-    const jsonFile = `${slug}.json`;
-    const fallbackFlag =
-      post.region === "US" ? "🇺🇸" : post.region === "UK" ? "🇬🇧" : post.region === "DE" ? "🇩🇪" : "🇪🇺";
-    const cardGenPayload = {
-      slug,
-      region: post.region || "",
-      title: sh.title || post.title,
-      blog_url: sh.blog_url || "https://policy.yocto.co.kr/",
-      brand: sh.brand || "GLOBAL POLICY BRIEF",
-      flag: sh.flag || fallbackFlag,
-      cards: sh.cards,
-    };
-    const pureJsonStr = JSON.stringify(cardGenPayload, null, 2);
-    const writeFileCmd = `cat <<'EOF' > ${jsonFile}\n${pureJsonStr}\nEOF`;
-    const runCmd = `python3 card_gen.py ${jsonFile}`;
-    const oneShotCmd = `${writeFileCmd}\n${runCmd}`;
+    const { sh, jsonFile, pureJsonStr, writeFileCmd, runCmd, oneShotCmd } = bundle;
 
     panel.innerHTML = `
       <div class="shorts-cmd-card">
@@ -2149,7 +2220,10 @@ function renderPostTabPanel(post) {
               <span class="cat-tag" style="margin-right:6px;">${escapeHtml(t.label)}</span>
               <span>${escapeHtml(t.value)}</span>
             </div>
-            <button type="button" class="btn-secondary" data-copy-title-idx="${idx}">복사</button>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              ${idx > 0 ? `<button type="button" class="btn-ghost" data-use-title-idx="${idx}" title="상단 대표 제목과 '1. 제목 복사'에 이 제목을 적용">이 제목 적용</button>` : ""}
+              <button type="button" class="btn-secondary" data-copy-title-idx="${idx}">복사</button>
+            </div>
           </div>
         `
           )
@@ -2197,9 +2271,22 @@ function renderPostTabPanel(post) {
     `;
 
     panel.querySelectorAll("[data-copy-title-idx]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", (e) => {
         const item = allTitles[Number(btn.dataset.copyTitleIdx)];
-        copyText(item.value, `${item.label}을 복사했습니다.`);
+        copyText(item.value, `${item.label}을 복사했습니다.`, e.currentTarget);
+      });
+    });
+
+    panel.querySelectorAll("[data-use-title-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const altIdx = Number(btn.dataset.useTitleIdx) - 1;
+        const chosen = post.alt_titles?.[altIdx];
+        if (!chosen) return;
+        const prevMain = post.title;
+        post.title = chosen;
+        post.alt_titles[altIdx] = prevMain;
+        showToast("선택한 대안 제목을 대표 제목으로 적용했습니다. 이제 '1. 제목 복사'가 이 제목을 복사합니다.");
+        renderPostDetail(post);
       });
     });
 
@@ -3377,7 +3464,15 @@ function switchView(viewName) {
     btn.classList.toggle("active", btn.dataset.view === viewName);
   });
 
-  if (viewName === "analytics") renderAnalyticsView();
+  if (viewName === "runs" && !state.runsRendered) {
+    renderUsage();
+    renderRuns();
+    state.runsRendered = true;
+  }
+  if (viewName === "analytics" && !state.analyticsRendered) {
+    renderAnalyticsView();
+    state.analyticsRendered = true;
+  }
   if (viewName === "prompts") loadPromptTab();
   if (viewName === "cron") loadScriptTab();
   if (viewName === "settings" && !state.settingsViewLoaded) loadSettingsTab();
@@ -3446,7 +3541,7 @@ function bindEvents() {
     renderPostList();
   });
 
-  document.querySelectorAll(".segmented .seg-btn").forEach((btn) => {
+  document.querySelectorAll("#view-posts .segmented .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       applyStatusFilter(btn.dataset.status);
     });

@@ -359,26 +359,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   white-space: nowrap;
 }
 
-.brand-mark {
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-  background: var(--ink-primary);
-  color: #FFFFFF;
-  font-weight: 700;
-  font-size: 17px;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.brand-mark.small {
-  width: 28px;
-  height: 28px;
-  font-size: 14px;
-  border-radius: 7px;
-}
-
 .brand-title {
   margin: 0;
   font-size: 15.5px;
@@ -1375,15 +1355,8 @@ code {
   gap: 8px;
 }
 
-.filter-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-}
-
 .segmented {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
   width: 100%;
   background: var(--bg-subtle);
   padding: 2px;
@@ -1392,6 +1365,7 @@ code {
 }
 
 .seg-btn {
+  flex: 1 1 0;
   border: 0;
   background: transparent;
   color: var(--ink-muted);
@@ -2882,10 +2856,6 @@ code {
     grid-column: 1 / -1;
   }
 
-  .filter-row {
-    grid-template-columns: 1fr;
-  }
-
   .segmented {
     display: flex;
     width: 100%;
@@ -3331,4 +3301,17 @@ code {
 
 .compact-table {
   min-width: 480px;
+}
+
+/* 복사 완료 버튼 시각 표시 (3채널 동시 발행 시 누락 방지) */
+.copy-action-stack .copied-done,
+.copy-action-bar .copied-done {
+  border-color: #10b981 !important;
+  box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.35);
+}
+
+.copy-action-stack .copied-done:not(.copied-flash)::after,
+.copy-action-bar .copied-done:not(.copied-flash)::after {
+  content: " ✓";
+  font-weight: 800;
 }

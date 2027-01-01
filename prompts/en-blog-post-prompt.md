@@ -34,11 +34,11 @@ Wrap the entire article in a single container so it renders cleanly on any Tisto
   3. `<!-- AD_SLOT_MULTIPLEX -->` at the very bottom, right after Official Sources & Disclaimer
 
 ### Exact Section Flow
-1. **Opening Hook (2 short paragraphs)**: State the exact policy change, **why it matters right now as of {{TODAY_DATE}}**, and who is immediately affected within the first 100 words, naturally including `{{MAIN_KEYWORD}}`.
+1. **Opening Hook (2 short paragraphs)**: State the exact policy change, **why it matters right now as of {{TODAY_DATE}}**, and who is immediately affected within the first 100 words, naturally including `{{MAIN_KEYWORD}}`. Include one crisp **40–55 word direct-answer sentence** (exact effective date, dollar/euro/pound threshold, and rule) optimized for Google Featured Snippets & AI Overviews.
 2. **TL;DR — 3 Key Takeaways + Quick-Jump Table of Contents**: Styled callout box with 3 crisp bullet points followed by a compact anchor-linked TOC (`<a href="#sec-1">...</a>` matching `id="sec-1"` on each `<h2>`) to boost Google jump-link sitelinks and dwell time.
 3. `<!-- AD_SLOT_DISPLAY_1 -->`
 4. **`<h2 id="sec-1">Before vs. After: What Actually Changed</h2>`**: Responsive `<div style="overflow-x:auto;"><table ...>` comparing `Aspect | Previous Rule | New Rule ({{TODAY_YEAR}})` followed by plain-English commentary and at least 2 concrete dollar/pound/euro worked examples.
-5. **`<h2>Eligibility: Who Qualifies (and Who Doesn't)</h2>`**: Clear bullet checklist of income/residency/age/vehicle/visa criteria + warning callout box (`background: #fffbeb; border-left: 4px solid #d97706;`) with 2–3 common disqualification traps.
+5. **`<h2>Eligibility: Who Qualifies (and Who Doesn't)</h2>`**: Clear bullet checklist of income/residency/age/vehicle/visa criteria + warning callout box (`background: #fffbeb; border-left: 4px solid #d97706;`) with 2–3 common disqualification traps. **Expat & Cross-Border Practical Angle**: Whenever the policy involves taxes, pensions, healthcare, visas, or national benefits, include a short practical note explaining how **non-citizens, visa holders, or expats relocating abroad** are treated (e.g., residency tests, exit/clawback rules, or double-taxation caveats).
 6. `<!-- AD_SLOT_DISPLAY_2 -->`
 7. **`<h2>Key Dates & How to Apply</h2>`**: Exact effective dates, deadlines, required documents, and numbered `<ol>` step-by-step instructions referencing the official portal.
 8. **`<h2>Frequently Asked Questions</h2>`**: 4–5 styled Q&A cards (`background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 18px; margin-bottom: 12px;`).
