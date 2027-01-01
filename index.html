@@ -93,10 +93,12 @@
       <div class="sidebar-footer">
         <div class="sidebar-write-list" id="sidebar-write-list">
           <a class="ext-btn primary" href="https://smartinfo-desk.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">SmartInfo Desk 글쓰기</a>
+          <a class="ext-btn secondary" href="https://mbition.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">Mbition Auto 글쓰기</a>
           <a class="ext-btn secondary" href="https://global-policy.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">Global Policy 글쓰기</a>
         </div>
         <div class="sidebar-links" id="sidebar-blog-links">
           <a href="https://smartinfo-desk.tistory.com/" target="_blank" rel="noopener noreferrer">SmartInfo Desk</a>
+          <a href="https://mbition.tistory.com/" target="_blank" rel="noopener noreferrer">Mbition Auto</a>
           <a href="https://global-policy.tistory.com/" target="_blank" rel="noopener noreferrer">Global Policy</a>
           <a id="link-github-repo" href="https://github.com/chbaede/tistory-automation" target="_blank" rel="noopener noreferrer">GitHub</a>
         </div>
@@ -157,7 +159,7 @@
       <section class="view active" id="view-posts">
         <!-- 블로그 필터 탭 (발행 글 관리 전용 · settings.json blogs 배열에서 동적 생성) -->
         <div class="blog-filter-bar" id="blog-filter-tabs" role="tablist" aria-label="블로그 선택"></div>
-        <!-- Global Policy 국가별 퀵 필터 (US · UK · EU · DE) -->
+        <!-- 국가별 퀵 필터 (settings.json의 regions 설정에 따라 동적 표시) -->
         <div class="region-filter-bar" id="region-filter-bar" hidden aria-label="국가별 퀵 필터"></div>
 
         <div class="posts-layout" id="posts-layout">
@@ -234,6 +236,7 @@
                 <strong>최근 14일 일별 생성 편수</strong>
                 <span class="chart-legend">
                   <span class="leg-item"><i class="leg-dot ko"></i>SmartInfo</span>
+                  <span class="leg-item"><i class="leg-dot auto"></i>Mbition</span>
                   <span class="leg-item"><i class="leg-dot en"></i>Global Policy</span>
                 </span>
               </div>
@@ -305,9 +308,12 @@
         <div class="subtab-bar" id="prompt-tabs">
           <button type="button" class="subtab active" data-file="prompts/blog-post-prompt.md">SmartInfo Desk 글 작성</button>
           <button type="button" class="subtab" data-file="prompts/topic-discovery-prompt.md">SmartInfo Desk 주제 발굴</button>
+          <button type="button" class="subtab" data-file="prompts/auto-blog-post-prompt.md">Mbition Auto 글 작성</button>
+          <button type="button" class="subtab" data-file="prompts/auto-topic-discovery-prompt.md">Mbition Auto 주제 발굴</button>
           <button type="button" class="subtab" data-file="prompts/en-blog-post-prompt.md">Global Policy 글 작성</button>
           <button type="button" class="subtab" data-file="prompts/en-topic-discovery-prompt.md">Global Policy 주제 발굴</button>
           <button type="button" class="subtab" data-file="schemas/post.schema.json">SmartInfo 스키마</button>
+          <button type="button" class="subtab" data-file="schemas/auto-post.schema.json">Mbition Auto 스키마</button>
           <button type="button" class="subtab" data-file="schemas/en-post.schema.json">Global Policy 스키마</button>
         </div>
 
@@ -376,6 +382,7 @@ chmod +x ~/tistory-automation-runner/*.sh</pre>
             <p>블로그 ID(<code>--blog</code>)만 지정하면 원하는 시간에 각각 독립 실행됩니다. 새 블로그 추가 시 <code>settings.json</code>에만 등록하면 됩니다.</p>
             <div class="cmd-box">
               <pre>~/tistory-automation-runner/install-cron.sh --blog smartinfo-desk --schedule "0 6 * * *"
+~/tistory-automation-runner/install-cron.sh --blog mbition        --schedule "30 6 * * *"
 ~/tistory-automation-runner/install-cron.sh --blog global-policy  --schedule "0 7 * * *"
 ~/tistory-automation-runner/install-cron.sh --status</pre>
               <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
@@ -389,8 +396,9 @@ chmod +x ~/tistory-automation-runner/*.sh</pre>
             <div class="cmd-box">
               <pre>~/tistory-automation-runner/install-cron.sh --push-test --blog smartinfo-desk
 ~/tistory-automation-runner/install-cron.sh --test --blog smartinfo-desk
+~/tistory-automation-runner/install-cron.sh --test --blog mbition
 ~/tistory-automation-runner/install-cron.sh --test --blog global-policy
-tail -f ~/tistory-automation-global-policy.log</pre>
+tail -f ~/tistory-automation-mbition.log</pre>
               <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
             </div>
           </article>

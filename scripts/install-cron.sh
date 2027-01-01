@@ -60,6 +60,8 @@ done
 if [[ -z "$SCHEDULE" ]]; then
   if [[ "$BLOG_ID" == "global-policy" ]]; then
     SCHEDULE="0 7 * * *"
+  elif [[ "$BLOG_ID" == "mbition" ]]; then
+    SCHEDULE="30 6 * * *"
   else
     SCHEDULE="0 6 * * *"
   fi

@@ -381,8 +381,10 @@ def cmd_render_topic_prompt(args: argparse.Namespace) -> None:
         recent_lines = "- (No previous topics yet)" if lang == "en" else "- (아직 작성된 이력이 없습니다)"
 
     posts_count = args.count or blog_cfg.get("posts_per_day", 3)
+    yesterday = now - dt.timedelta(days=1)
     rendered = (
         template.replace("{{TODAY_DATE}}", now.strftime("%Y-%m-%d"))
+        .replace("{{YESTERDAY_DATE}}", yesterday.strftime("%Y-%m-%d"))
         .replace("{{TODAY_YEAR}}", now.strftime("%Y"))
         .replace("{{NEXT_YEAR}}", str(now.year + 1))
         .replace("{{POSTS_COUNT}}", str(posts_count))
@@ -656,8 +658,8 @@ def audit_en_post(post: dict[str, Any], html_with_ads: str, settings: dict[str, 
     h2_count = len(re.findall(r"<h2\b", html_with_ads, flags=re.IGNORECASE))
     has_tldr = bool(re.search(r"TL;DR", plain_text, flags=re.IGNORECASE))
     has_table = bool(re.search(r"<table\b", html_with_ads, flags=re.IGNORECASE))
-    has_eligibility = bool(re.search(r"eligib|who qualifies", plain_text, flags=re.IGNORECASE))
-    has_dates = bool(re.search(r"key dates|how to apply|deadline", plain_text, flags=re.IGNORECASE))
+    has_eligibility = bool(re.search(r"eligib|who qualifies|who is affected|industry.*impact|value-chain impact|stakeholders", plain_text, flags=re.IGNORECASE))
+    has_dates = bool(re.search(r"key dates|how to apply|deadline|milestones|timeline|what to watch", plain_text, flags=re.IGNORECASE))
     has_last_updated = bool(re.search(r"last updated", plain_text, flags=re.IGNORECASE))
 
     ad_cfg = settings.get("adsense", {})
@@ -783,18 +785,21 @@ def cmd_process_post(args: argparse.Namespace) -> None:
     region_val = raw_post.get("region") or topic.get("region") or ("KR" if lang == "ko" else "GLOBAL")
     title_val = raw_post["title"].strip()
     alt_titles_val = [t.strip() for t in raw_post.get("alt_titles", []) if str(t).strip()]
-    yt_shorts = raw_post.get("youtube_shorts") if lang == "en" else None
-    threads_post = raw_post.get("threads_post") if lang == "en" else None
+    allow_shorts = bool(blog_cfg.get("enable_shorts", blog_id == "global-policy"))
+    allow_threads = bool(blog_cfg.get("enable_threads", blog_id == "global-policy"))
+    yt_shorts = raw_post.get("youtube_shorts") if (lang == "en" and allow_shorts) else None
+    threads_post = raw_post.get("threads_post") if (lang == "en" and allow_threads) else None
 
     if lang == "en":
         region_patterns = {
             "US": r"\b(?:U\.?S\.?A?\.?|United States|American?)\b",
             "UK": r"\b(?:U\.?K\.?|United Kingdom|Britain|British|England|Scotland|Wales)\b",
             "DE": r"\b(?:Germany|German|Deutschland)\b",
+            "CN": r"\b(?:China|Chinese|PRC)\b",
             "EU": r"\b(?:EU|Europe|European|Germany|German|France|French|Netherlands|Dutch|Spain|Spanish|Italy|Italian|Ireland|Irish|Austria|Belgium|Poland|Sweden|Denmark|Portugal|Finland|Greece|Czech)\b",
         }
-        region_label_map = {"US": "US", "UK": "UK", "EU": "EU", "DE": "Germany"}
-        region_flag_map = {"US": "🇺🇸", "UK": "🇬🇧", "EU": "🇪🇺", "DE": "🇩🇪"}
+        region_label_map = {"US": "US", "UK": "UK", "EU": "EU", "DE": "Germany", "CN": "China"}
+        region_flag_map = {"US": "🇺🇸", "UK": "🇬🇧", "EU": "🇪🇺", "DE": "🇩🇪", "CN": "🇨🇳"}
 
         def ensure_region_in_title(t: str, reg: str) -> str:
             pat = region_patterns.get(reg)

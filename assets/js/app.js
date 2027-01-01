@@ -264,7 +264,7 @@ function getBlogMeta(blogIdOrPost) {
 
 function getBlogBadgeHtml(blogIdOrPost) {
   const meta = getBlogMeta(blogIdOrPost);
-  const cls = meta.lang === "en" ? "en" : "ko";
+  const cls = meta.id === "mbition" ? "auto" : meta.lang === "en" ? "en" : "ko";
   return `<span class="lang-badge ${cls}">${escapeHtml(meta.title)}</span>`;
 }
 
@@ -915,7 +915,7 @@ function renderBlogFilterTabs() {
   container.querySelectorAll(".blog-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.filterBlog = btn.dataset.blog;
-      if (state.filterBlog !== "global-policy") state.filterRegion = "all";
+      state.filterRegion = "all";
       renderBlogFilterTabs();
       renderRegionFilterBar();
       updateMobileWriteLink();
@@ -934,6 +934,9 @@ function renderBlogFilterTabs() {
 function getPostRegion(post) {
   const raw = String(post?.region || "").trim().toUpperCase();
   const text = `${post?.id || ""} ${post?.title || ""} ${post?.policy_name || ""}`.toLowerCase();
+  if (raw === "CN" || /\b(?:china|chinese|byd|xpeng|leapmotor|nio|xiaomi|li auto|miit)\b/i.test(text)) {
+    return "CN";
+  }
   if (raw === "DE" || /\b(?:germany|german|deutschland|mindestlohn|minijob)\b/i.test(text)) {
     return "DE";
   }
@@ -944,29 +947,38 @@ function getPostRegion(post) {
 function renderRegionFilterBar() {
   const bar = document.getElementById("region-filter-bar");
   if (!bar) return;
-  if (state.filterBlog !== "global-policy") {
+  const activeBlog = getBlogs().find((b) => b.id === state.filterBlog);
+  const blogRegions = activeBlog?.regions;
+  if (!Array.isArray(blogRegions) || !blogRegions.length) {
     bar.hidden = true;
     return;
   }
   bar.hidden = false;
-  const enPosts = state.postsIndex.filter((p) => getPostBlogId(p) === "global-policy");
-  const cnt = { all: enPosts.length, US: 0, UK: 0, EU: 0, DE: 0 };
-  enPosts.forEach((p) => {
+  const blogPosts = state.postsIndex.filter((p) => getPostBlogId(p) === activeBlog.id);
+  const regionLabelMap = {
+    US: "🇺🇸 US",
+    UK: "🇬🇧 UK",
+    EU: "🇪🇺 EU",
+    DE: "🇩🇪 DE",
+    CN: "🇨🇳 CN",
+  };
+  const cnt = { all: blogPosts.length };
+  blogRegions.forEach((r) => {
+    cnt[r] = 0;
+  });
+  blogPosts.forEach((p) => {
     const r = getPostRegion(p);
     if (cnt[r] != null) cnt[r] += 1;
   });
   const items = [
     { id: "all", label: "전체 국가" },
-    { id: "US", label: "🇺🇸 US" },
-    { id: "UK", label: "🇬🇧 UK" },
-    { id: "EU", label: "🇪🇺 EU" },
-    { id: "DE", label: "🇩🇪 DE" },
+    ...blogRegions.map((r) => ({ id: r, label: regionLabelMap[r] || r })),
   ];
   bar.innerHTML = items
     .map(
       (it) => `
       <button type="button" class="region-chip ${state.filterRegion === it.id ? "active" : ""}" data-region="${it.id}">
-        ${it.label} <span class="chip-cnt">${cnt[it.id]}</span>
+        ${it.label} <span class="chip-cnt">${cnt[it.id] ?? 0}</span>
       </button>
     `
     )
@@ -1258,7 +1270,7 @@ function getBaseFilteredPosts() {
   return state.postsIndex.filter((p) => {
     const bid = getPostBlogId(p);
     if (state.filterBlog !== "all" && bid !== state.filterBlog) return false;
-    if (state.filterBlog === "global-policy" && state.filterRegion !== "all" && getPostRegion(p) !== state.filterRegion) return false;
+    if (state.filterBlog !== "all" && state.filterRegion !== "all" && getPostRegion(p) !== state.filterRegion) return false;
     if (state.filterMonth !== "all" && getPostMonth(p) !== state.filterMonth) return false;
     if (state.filterCategory !== "all" && p.category !== state.filterCategory) return false;
     if (q) {
@@ -1573,6 +1585,9 @@ function renderPostDetail(post) {
   const audit = post.audit || {};
   const blogMeta = getBlogMeta(post);
   const isEn = blogMeta.lang === "en";
+  const allowShorts = Boolean(blogMeta.enable_shorts ?? blogMeta.id === "global-policy");
+  const allowThreads = Boolean(blogMeta.enable_threads ?? blogMeta.id === "global-policy");
+  const showMultiChannel = allowShorts || allowThreads;
   const writeUrl = blogMeta.new_post_url;
   updateMobileWriteLink();
 
@@ -1581,9 +1596,15 @@ function renderPostDetail(post) {
     mobStatus.innerHTML = getStatusBadgeHtml(status);
   }
 
-  const validTabs = isEn
-    ? ["preview", "ko_summary", "both", "html", "shorts", "threads", "seo", "meta"]
-    : ["preview", "html", "seo", "meta"];
+  const validTabs = [
+    "preview",
+    ...(isEn ? ["ko_summary", "both"] : []),
+    "html",
+    ...(allowShorts ? ["shorts"] : []),
+    ...(allowThreads ? ["threads"] : []),
+    "seo",
+    "meta",
+  ];
   if (!validTabs.includes(state.activePostTab)) {
     state.activePostTab = "preview";
   }
@@ -1594,13 +1615,13 @@ function renderPostDetail(post) {
 
   const savedInsight = isEn ? state.insightMap[post.id] || "" : "";
 
-  const hasShorts = Boolean(post.youtube_shorts && post.youtube_shorts.cards?.length);
-  const hasThreads = Boolean(post.threads_post && post.threads_post.body);
+  const hasShorts = allowShorts && Boolean(post.youtube_shorts && post.youtube_shorts.cards?.length);
+  const hasThreads = allowThreads && Boolean(post.threads_post && post.threads_post.body);
   const chBlogDone = done || isChannelDone(post.id, "blog");
   const chShortsDone = isChannelDone(post.id, "shorts");
   const chThreadsDone = isChannelDone(post.id, "threads");
 
-  const actionAreaHtml = isEn
+  const actionAreaHtml = showMultiChannel
     ? `
       <div class="copy-action-stack">
         <div class="copy-action-row">
@@ -1694,8 +1715,8 @@ function renderPostDetail(post) {
       ${isEn ? `<button type="button" class="subtab ${state.activePostTab === "ko_summary" ? "active" : ""}" data-tab="ko_summary">한글 요약</button>` : ""}
       ${isEn ? `<button type="button" class="subtab ${state.activePostTab === "both" ? "active" : ""}" data-tab="both">함께 보기</button>` : ""}
       <button type="button" class="subtab ${state.activePostTab === "html" ? "active" : ""}" data-tab="html">HTML 코드</button>
-      ${isEn ? `<button type="button" class="subtab ${state.activePostTab === "shorts" ? "active" : ""}" data-tab="shorts">YouTube Shorts</button>` : ""}
-      ${isEn ? `<button type="button" class="subtab ${state.activePostTab === "threads" ? "active" : ""}" data-tab="threads">Threads</button>` : ""}
+      ${allowShorts ? `<button type="button" class="subtab ${state.activePostTab === "shorts" ? "active" : ""}" data-tab="shorts">YouTube Shorts</button>` : ""}
+      ${allowThreads ? `<button type="button" class="subtab ${state.activePostTab === "threads" ? "active" : ""}" data-tab="threads">Threads</button>` : ""}
       <button type="button" class="subtab ${state.activePostTab === "seo" ? "active" : ""}" data-tab="seo">SEO · 품질 점검</button>
       <button type="button" class="subtab ${state.activePostTab === "meta" ? "active" : ""}" data-tab="meta">제목 · 태그 · 출처</button>
     </div>
@@ -1762,7 +1783,7 @@ function renderPostDetail(post) {
     toggleSkipped(post.id);
   });
 
-  if (isEn) {
+  if (showMultiChannel) {
     const sh = post.youtube_shorts || {};
     const th = post.threads_post || {};
     document.getElementById("chk-ch-blog")?.addEventListener("click", () => toggleChannelDone(post.id, "blog"));
@@ -2263,19 +2284,22 @@ function renderRunsAnalytics(publishRuns) {
   for (let i = 13; i >= 0; i -= 1) {
     const d = new Date(today.getTime() - i * 86400000);
     const key = d.toISOString().slice(0, 10);
-    days.push({ key, label: key.slice(5), ko: 0, en: 0 });
+    days.push({ key, label: key.slice(5), ko: 0, en: 0, mb: 0 });
   }
   const dayMap = new Map(days.map((d) => [d.key, d]));
   state.postsIndex.forEach((p) => {
     const bucket = dayMap.get(String(p.date || "").slice(0, 10));
     if (!bucket) return;
-    if (getBlogMeta(p).lang === "en") bucket.en += 1;
+    const bMeta = getBlogMeta(p);
+    if (bMeta.id === "mbition") bucket.mb += 1;
+    else if (bMeta.lang === "en") bucket.en += 1;
     else bucket.ko += 1;
   });
 
   const total14Ko = days.reduce((s, d) => s + d.ko, 0);
   const total14En = days.reduce((s, d) => s + d.en, 0);
-  const total14 = total14Ko + total14En;
+  const total14Mb = days.reduce((s, d) => s + d.mb, 0);
+  const total14 = total14Ko + total14En + total14Mb;
 
   const successRuns = publishRuns.filter((r) => r.status === "success").length;
   const successRate = publishRuns.length ? Math.round((successRuns / publishRuns.length) * 100) : 0;
@@ -2295,7 +2319,7 @@ function renderRunsAnalytics(publishRuns) {
     <div class="analytics-kpi">
       <span>최근 14일 생성</span>
       <strong>${total14}편</strong>
-      <small>SmartInfo ${total14Ko} · Global ${total14En}</small>
+      <small>SI ${total14Ko} · MB ${total14Mb} · GP ${total14En}</small>
     </div>
     <div class="analytics-kpi">
       <span>편당 평균 토큰</span>
@@ -2320,23 +2344,26 @@ function renderRunsAnalytics(publishRuns) {
   const padB = 24;
   const padT = 18;
   const plotH1 = h1 - padB - padT;
-  const maxDay = Math.max(4, ...days.map((d) => d.ko + d.en));
+  const maxDay = Math.max(4, ...days.map((d) => d.ko + d.en + d.mb));
   const barW1 = 20;
   const step1 = (w1 - 16) / days.length;
   const bars1 = days
     .map((d, i) => {
       const x = 8 + i * step1 + (step1 - barW1) / 2;
-      const tot = d.ko + d.en;
-      const hKo = (d.ko / maxDay) * plotH1;
+      const tot = d.ko + d.en + d.mb;
       const hEn = (d.en / maxDay) * plotH1;
+      const hMb = (d.mb / maxDay) * plotH1;
+      const hKo = (d.ko / maxDay) * plotH1;
       const yEn = padT + plotH1 - hEn;
-      const yKo = yEn - hKo;
+      const yMb = yEn - hMb;
+      const yKo = yMb - hKo;
       const showLbl = i % 2 === 1 || i === days.length - 1;
       return `
         <g>
-          <title>${d.key}: SmartInfo ${d.ko}편 · Global Policy ${d.en}편 (총 ${tot}편)</title>
+          <title>${d.key}: SmartInfo ${d.ko}편 · Mbition ${d.mb}편 · Global Policy ${d.en}편 (총 ${tot}편)</title>
           <rect x="${x.toFixed(1)}" y="${padT}" width="${barW1}" height="${plotH1}" rx="4" fill="currentColor" opacity="0.06" />
           ${hEn > 0 ? `<rect x="${x.toFixed(1)}" y="${yEn.toFixed(1)}" width="${barW1}" height="${hEn.toFixed(1)}" rx="3" fill="#10b981" />` : ""}
+          ${hMb > 0 ? `<rect x="${x.toFixed(1)}" y="${yMb.toFixed(1)}" width="${barW1}" height="${hMb.toFixed(1)}" rx="3" fill="#8b5cf6" />` : ""}
           ${hKo > 0 ? `<rect x="${x.toFixed(1)}" y="${yKo.toFixed(1)}" width="${barW1}" height="${hKo.toFixed(1)}" rx="3" fill="#2563eb" />` : ""}
           ${tot > 0 ? `<text x="${(x + barW1 / 2).toFixed(1)}" y="${Math.max(11, yKo - 4).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">${tot}</text>` : ""}
           ${showLbl ? `<text x="${(x + barW1 / 2).toFixed(1)}" y="${h1 - 6}" text-anchor="middle" font-size="9.5" fill="currentColor" opacity="0.6">${d.label}</text>` : ""}
@@ -2368,7 +2395,8 @@ function renderRunsAnalytics(publishRuns) {
       const yTopic = yPost - hTopic;
       const kLbl = `${Math.round(tot / 1000)}k`;
       const shortDate = String(r.finished_at || r.started_at || "").slice(5, 10);
-      const blogShort = getBlogMeta(r.blog || "smartinfo-desk").lang === "en" ? "GP" : "SI";
+      const bMeta = getBlogMeta(r.blog || "smartinfo-desk");
+      const blogShort = bMeta.id === "mbition" ? "MB" : bMeta.lang === "en" ? "GP" : "SI";
       return `
         <g>
           <title>${shortDate} (${blogShort}): 총 ${tot.toLocaleString("ko-KR")} 토큰${splitOk ? ` (발굴 ${tTok.toLocaleString("ko-KR")} · 작성 ${pTok.toLocaleString("ko-KR")})` : ""}</title>

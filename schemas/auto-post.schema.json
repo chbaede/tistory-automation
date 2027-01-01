@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TistoryAutomotiveNewsPost",
+  "type": "object",
+  "required": [
+    "title",
+    "alt_titles",
+    "meta_description",
+    "region",
+    "category",
+    "main_keyword",
+    "sub_keywords",
+    "tags",
+    "sourceUrl",
+    "official_sources",
+    "koSummary",
+    "html_body"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "45-68 char SEO title that explicitly includes the country/region name (US, Germany, EU, or China)"
+    },
+    "alt_titles": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 2,
+      "maxItems": 3,
+      "description": "2-3 alternative SEO titles, each explicitly including US, Germany, EU, or China"
+    },
+    "meta_description": { "type": "string" },
+    "region": { "type": "string", "enum": ["US", "DE", "EU", "CN"] },
+    "category": {
+      "type": "string",
+      "enum": [
+        "SDV & AIDI",
+        "OEM Strategy & Earnings",
+        "Auto Regulation & Trade",
+        "EV & Battery Tech",
+        "Tier-1 & Supply Chain",
+        "Autonomous & ADAS"
+      ]
+    },
+    "main_keyword": { "type": "string" },
+    "sub_keywords": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 4,
+      "maxItems": 8
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 8,
+      "maxItems": 10
+    },
+    "sourceUrl": { "type": "string" },
+    "official_sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["name", "url"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "url": { "type": "string" }
+        }
+      }
+    },
+    "koSummary": {
+      "type": "object",
+      "required": ["bullets", "beforeAfter", "factCheckNotes"],
+      "additionalProperties": false,
+      "properties": {
+        "bullets": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 3,
+          "maxItems": 5
+        },
+        "beforeAfter": { "type": "string" },
+        "factCheckNotes": { "type": "string" }
+      }
+    },
+    "html_body": {
+      "type": "string",
+      "description": "Ready-to-paste Tistory English HTML with inline styles and exact AdSense markers: <!-- AD_SLOT_DISPLAY_1 -->, <!-- AD_SLOT_DISPLAY_2 -->, <!-- AD_SLOT_MULTIPLEX -->"
+    }
+  }
+}

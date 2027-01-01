@@ -1659,6 +1659,7 @@ code {
 
 .leg-dot.ko { background: #2563eb; }
 .leg-dot.en { background: #10b981; }
+.leg-dot.auto { background: #8b5cf6; }
 .leg-dot.topic { background: #f59e0b; }
 .leg-dot.post { background: #3b82f6; }
 
@@ -1746,6 +1747,18 @@ code {
 
 .internal-link-item a:hover {
   text-decoration: underline;
+}
+
+.lang-badge.auto {
+  background: #ede9fe;
+  color: #5b21b6;
+  border-color: #c4b5fd;
+}
+
+[data-theme="dark"] .lang-badge.auto {
+  background: rgba(139, 92, 246, 0.2);
+  color: #c4b5fd;
+  border-color: rgba(167, 139, 250, 0.4);
 }
 
 .live-link-pill {
