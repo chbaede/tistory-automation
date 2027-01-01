@@ -2220,7 +2220,7 @@ function renderPostTabPanel(post) {
 }
 
 // ============================================================================
-// 자동 실행 기록 뷰
+// 실행 기록 뷰
 // ============================================================================
 function getQuotaTier(pct) {
   const n = Number(pct);
@@ -2365,7 +2365,7 @@ function renderRunsAnalytics(publishRuns) {
       <small>전체 ${state.postsIndex.length}편 기준</small>
     </div>
     <div class="analytics-kpi">
-      <span>자동 실행 성공률</span>
+      <span>실행 성공률</span>
       <strong>${successRate}%</strong>
       <small>${successRuns} / ${publishRuns.length}회 성공</small>
     </div>
@@ -2393,6 +2393,7 @@ function renderRunsAnalytics(publishRuns) {
       `;
     })
     .join("");
+  const ticks1 = buildRegularTicks(days.length);
   const bars1 = days
     .map((d, i) => {
       const cx = padL1 + i * step1 + step1 / 2;
@@ -2404,7 +2405,7 @@ function renderRunsAnalytics(publishRuns) {
       const yEn = padT1 + plotH1 - hEn;
       const yMb = yEn - hMb;
       const yKo = yMb - hKo;
-      const showLbl = i === 0 || i === days.length - 1 || (i % 2 === 0 && days.length - 1 - i >= 2);
+      const showLbl = ticks1.has(i);
       const tip = `${d.key} · 총 ${tot}편 (SmartInfo ${d.ko} · Mbition ${d.mb} · Global Policy ${d.en})`;
       return `
         <g class="chart-bar-g" tabindex="0" data-tip="${escapeHtml(tip)}">
@@ -2463,7 +2464,7 @@ function renderRunsAnalytics(publishRuns) {
       const yPost = padT1 + plotH2 - hPost;
       const yTopic = yPost - hTopic;
       const kLbl = `${Math.round(tot / 1000)}k`;
-      const shortDate = String(r.finished_at || r.started_at || "").slice(5, 10).replace("-", "/");
+      const shortDate = formatShortDateBerlin(r.finished_at || r.started_at);
       const bMeta = getBlogMeta(r.blog || "smartinfo-desk");
       const blogShort = bMeta.id === "mbition" ? "MB" : bMeta.lang === "en" ? "GP" : "SI";
       const tip = `${shortDate} (${bMeta.title}) · 총 ${tot.toLocaleString("ko-KR")} 토큰${splitOk ? ` (발굴 ${tTok.toLocaleString("ko-KR")} · 작성 ${pTok.toLocaleString("ko-KR")})` : ""}`;
@@ -2751,6 +2752,52 @@ async function renderSettingsView() {
 // ============================================================================
 // 수익 · 트래픽 · SEO 통합 분석 (설정된 소스만 표시)
 // ============================================================================
+function buildRegularTicks(n) {
+  // 우측 최신 날짜(n-1)부터 정확히 일정한 간격(1일 / 2일 / 5일)으로 눈금 배치
+  const ticks = new Set();
+  if (n <= 0) return ticks;
+  const step = n <= 8 ? 1 : n <= 15 ? 2 : 5;
+  for (let i = n - 1; i >= 0; i -= step) {
+    ticks.add(i);
+  }
+  return ticks;
+}
+
+function formatShortDateBerlin(isoStr) {
+  if (!isoStr) return "";
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return String(isoStr).slice(5, 10).replace("-", "/");
+  const tz = state.settings?.cron?.timezone || "Europe/Berlin";
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: tz, month: "2-digit", day: "2-digit" })
+      .formatToParts(d)
+      .map((p) => [p.type, p.value])
+  );
+  return parts.month && parts.day ? `${parts.month}/${parts.day}` : String(isoStr).slice(5, 10).replace("-", "/");
+}
+
+function padDailySeries(rows, days, emptyDefaults) {
+  // 누락된 날짜를 0으로 채워 연속적인 달력 날짜(정확히 days일)로 정규화
+  const map = new Map();
+  let maxDateStr = "";
+  (Array.isArray(rows) ? rows : []).forEach((r) => {
+    const k = String(r?.date || "").slice(0, 10);
+    if (!k) return;
+    map.set(k, r);
+    if (k > maxDateStr) maxDateStr = k;
+  });
+  if (!maxDateStr) return [];
+  const endD = new Date(`${maxDateStr}T00:00:00Z`);
+  if (Number.isNaN(endD.getTime())) return (Array.isArray(rows) ? rows : []).slice(-days);
+  const out = [];
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const cur = new Date(endD.getTime() - i * 86400000);
+    const key = cur.toISOString().slice(0, 10);
+    out.push(map.get(key) || { date: key, ...emptyDefaults });
+  }
+  return out;
+}
+
 function bindChartHoverReadout(container) {
   if (!container) return;
   const readout = container.querySelector(".chart-readout");
@@ -2815,7 +2862,6 @@ function renderSimpleBarSvg(rows, valueKey, color, labelFormatter, titleFormatte
 
   const step = plotW / rows.length;
   const barW = Math.min(28, Math.max(6, step - (rows.length > 20 ? 5 : 10)));
-  const lblEvery = rows.length > 22 ? 6 : rows.length > 14 ? 4 : rows.length > 9 ? 2 : 1;
 
   const gridLines = [0, yMax / 2, yMax]
     .map((gv) => {
@@ -2828,14 +2874,8 @@ function renderSimpleBarSvg(rows, valueKey, color, labelFormatter, titleFormatte
     })
     .join("");
 
-  // X축 날짜 라벨 겹침 방지 계산
-  const shownTicks = new Set();
-  for (let i = 0; i < rows.length; i += lblEvery) {
-    if (rows.length - 1 - i >= Math.max(2, Math.ceil(lblEvery * 0.6))) {
-      shownTicks.add(i);
-    }
-  }
-  shownTicks.add(rows.length - 1);
+  // X축 날짜 라벨: 우측 최신일부터 정확히 일정한 간격(1일·2일·5일)으로 배치
+  const shownTicks = buildRegularTicks(rows.length);
 
   const bars = rows
     .map((r, i) => {
@@ -2949,7 +2989,7 @@ function renderAnalyticsView() {
   if (adOn) {
     const cur = ad.currency || "USD";
     const dailySrc = selBlog === "all" ? ad.daily : ad.by_blog?.[selBlog]?.daily || [];
-    const rows = sliceDays(dailySrc);
+    const rows = padDailySeries(dailySrc, days, { earnings: 0, page_views: 0, impressions: 0, clicks: 0, rpm: 0, ctr: 0, cpc: 0 });
     const earn = rows.reduce((s, r) => s + Number(r.earnings || 0), 0);
     const pvs = rows.reduce((s, r) => s + Number(r.page_views || 0), 0);
     const imps = rows.reduce((s, r) => s + Number(r.impressions || 0), 0);
@@ -3049,7 +3089,7 @@ function renderAnalyticsView() {
   // 2) GA4 렌더링 (설정된 경우에만)
   if (gaOn) {
     const dailySrc = selBlog === "all" ? ga.daily : ga.by_blog?.[selBlog]?.daily || [];
-    const rows = sliceDays(dailySrc);
+    const rows = padDailySeries(dailySrc, days, { users: 0, sessions: 0, page_views: 0, avg_duration_sec: 0, engaged_sessions: 0 });
     const users = rows.reduce((s, r) => s + Number(r.users || 0), 0);
     const sess = rows.reduce((s, r) => s + Number(r.sessions || 0), 0);
     const pvs = rows.reduce((s, r) => s + Number(r.page_views || 0), 0);
@@ -3117,7 +3157,7 @@ function renderAnalyticsView() {
   // 3) Search Console 렌더링 (설정된 경우에만)
   if (gscOn) {
     const dailySrc = selBlog === "all" ? gsc.daily : gsc.by_blog?.[selBlog]?.daily || [];
-    const rows = sliceDays(dailySrc);
+    const rows = padDailySeries(dailySrc, days, { clicks: 0, impressions: 0, ctr: 0, position: 0 });
     const clks = rows.reduce((s, r) => s + Number(r.clicks || 0), 0);
     const imps = rows.reduce((s, r) => s + Number(r.impressions || 0), 0);
     const ctr = imps > 0 ? (clks / imps) * 100 : 0;
