@@ -22,6 +22,9 @@ const state = {
   runs: [],
   runsUpdatedAt: "",
   usage: null,
+  analytics: null,
+  analyticsFilterBlog: "all",
+  analyticsDays: 30,
   history: [],
   historyLoaded: false,
   settingsViewLoaded: false,
@@ -777,11 +780,12 @@ async function loadAllData() {
 
   try {
     // 초기 화면에 꼭 필요한 데이터만 우선 병렬 로드 (모바일 복호화 속도 최적화)
-    const [settings, indexData, runsData, usageData] = await Promise.all([
+    const [settings, indexData, runsData, usageData, analyticsData] = await Promise.all([
       fetchJson("config/settings.json").catch(() => ({})),
       fetchJson("data/posts-index.json").catch(() => ({ posts: [] })),
       fetchJson("data/runs.json").catch(() => ({ runs: [] })),
       fetchJson("data/usage.json").catch(() => null),
+      fetchJson("data/analytics.json").catch(() => null),
     ]);
 
     state.settings = settings;
@@ -789,6 +793,7 @@ async function loadAllData() {
     state.runs = runsData.runs || [];
     state.runsUpdatedAt = runsData.updated_at || "";
     state.usage = usageData;
+    state.analytics = analyticsData;
 
     applySettingsLinks();
     populateMonthFilter();
@@ -797,6 +802,7 @@ async function loadAllData() {
     renderPostList();
     renderUsage();
     renderRuns();
+    renderAnalyticsView();
     updateSyncUi();
 
     const filteredInitial = getFilteredPosts();
@@ -1161,6 +1167,27 @@ function renderStats() {
   if (badge) {
     badge.textContent = String(pendingCount);
     badge.style.display = pendingCount > 0 ? "inline-flex" : "none";
+  }
+
+  // 상단 수익/방문자 KPI: 실제 설정된 데이터가 있을 때만 표시
+  const revCell = document.getElementById("kpi-revenue");
+  const revLbl = document.getElementById("stat-revenue-label");
+  const revVal = document.getElementById("stat-revenue");
+  if (revCell && revLbl && revVal) {
+    const ad = state.analytics?.adsense;
+    const ga = state.analytics?.ga4;
+    if (ad?.configured && ad?.status === "ok" && ad.totals_30d) {
+      const cur = ad.currency || "USD";
+      revLbl.textContent = "30일 예상 수익";
+      revVal.textContent = `${Number(ad.totals_30d.earnings || 0).toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
+      revCell.hidden = false;
+    } else if (ga?.configured && ga?.status === "ok" && ga.totals_30d) {
+      revLbl.textContent = "30일 순방문자";
+      revVal.textContent = `${Number(ga.totals_30d.users || 0).toLocaleString("ko-KR")}명`;
+      revCell.hidden = false;
+    } else {
+      revCell.hidden = true;
+    }
   }
 
   const usageEl = document.getElementById("stat-usage");
@@ -2677,6 +2704,422 @@ async function renderSettingsView() {
 }
 
 // ============================================================================
+// 수익 · 트래픽 · SEO 통합 분석 (설정된 소스만 표시)
+// ============================================================================
+function renderSimpleBarSvg(rows, valueKey, color, labelFormatter, titleFormatter) {
+  if (!rows || !rows.length) {
+    return `<div class="empty-state" style="padding:26px;">표시할 일별 데이터가 없습니다.</div>`;
+  }
+  const w = 440;
+  const h = 150;
+  const padB = 24;
+  const padT = 18;
+  const plotH = h - padB - padT;
+  const vals = rows.map((r) => Number(r[valueKey] || 0));
+  const maxVal = Math.max(0.01, ...vals);
+  const step = (w - 16) / rows.length;
+  const barW = Math.min(22, Math.max(6, step - 4));
+  const lblEvery = rows.length > 16 ? 5 : rows.length > 10 ? 3 : 2;
+  const bars = rows
+    .map((r, i) => {
+      const v = Number(r[valueKey] || 0);
+      const x = 8 + i * step + (step - barW) / 2;
+      const bh = (v / maxVal) * plotH;
+      const y = padT + plotH - bh;
+      const showLbl = i % lblEvery === 0 || i === rows.length - 1;
+      const dLbl = String(r.date || "").slice(5);
+      return `
+        <g>
+          <title>${escapeHtml(titleFormatter(r))}</title>
+          <rect x="${x.toFixed(1)}" y="${padT}" width="${barW.toFixed(1)}" height="${plotH}" rx="3" fill="currentColor" opacity="0.06" />
+          ${bh > 0 ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${color}" />` : ""}
+          ${rows.length <= 14 && v > 0 ? `<text x="${(x + barW / 2).toFixed(1)}" y="${Math.max(11, y - 4).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor">${escapeHtml(labelFormatter(v))}</text>` : ""}
+          ${showLbl ? `<text x="${(x + barW / 2).toFixed(1)}" y="${h - 6}" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.6">${escapeHtml(dLbl)}</text>` : ""}
+        </g>
+      `;
+    })
+    .join("");
+  return `<svg viewBox="0 0 ${w} ${h}" role="img">${bars}</svg>`;
+}
+
+function formatDurationSec(sec) {
+  const s = Math.max(0, Math.round(Number(sec || 0)));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return m > 0 ? `${m}분 ${r}초` : `${r}초`;
+}
+
+function renderAnalyticsView() {
+  const data = state.analytics;
+  const updatedEl = document.getElementById("analytics-updated-at");
+  const pillsEl = document.getElementById("analytics-source-pills");
+  const filterBar = document.getElementById("analytics-filter-bar");
+  const insightsPanel = document.getElementById("analytics-insights-panel");
+  const adsPanel = document.getElementById("analytics-adsense-panel");
+  const gaPanel = document.getElementById("analytics-ga4-panel");
+  const gscPanel = document.getElementById("analytics-gsc-panel");
+  const setupContainer = document.getElementById("analytics-setup-container");
+  if (!updatedEl || !setupContainer) return;
+
+  const ad = data?.adsense;
+  const ga = data?.ga4;
+  const gsc = data?.gsc;
+  const adOn = Boolean(ad?.configured && ad?.status === "ok");
+  const gaOn = Boolean(ga?.configured && ga?.status === "ok");
+  const gscOn = Boolean(gsc?.configured && gsc?.status === "ok");
+  const anyOn = adOn || gaOn || gscOn;
+
+  const activeLabels = [];
+  if (adOn) activeLabels.push(`<span class="source-pill ok">AdSense 연동됨</span>`);
+  if (gaOn) activeLabels.push(`<span class="source-pill ok">GA4 연동됨</span>`);
+  if (gscOn) activeLabels.push(`<span class="source-pill ok">Search Console 연동됨</span>`);
+  if (ad?.configured && ad?.status === "error") activeLabels.push(`<span class="source-pill err">AdSense 오류</span>`);
+  if (ga?.configured && ga?.status === "error") activeLabels.push(`<span class="source-pill err">GA4 오류</span>`);
+  if (gsc?.configured && gsc?.status === "error") activeLabels.push(`<span class="source-pill err">Search Console 오류</span>`);
+
+  if (pillsEl) pillsEl.innerHTML = activeLabels.join("");
+  updatedEl.textContent = data?.updated_at && anyOn
+    ? `최종 수집: ${formatDateTimeBerlin(data.updated_at)}`
+    : "연동된 소스 없음";
+
+  if (filterBar) filterBar.hidden = !anyOn;
+  if (adsPanel) adsPanel.hidden = !adOn;
+  if (gaPanel) gaPanel.hidden = !gaOn;
+  if (gscPanel) gscPanel.hidden = !gscOn;
+
+  // 블로그 필터 탭 렌더링 (설정된 소스가 있을 때만)
+  if (anyOn) {
+    const blogTabsEl = document.getElementById("analytics-blog-tabs");
+    if (blogTabsEl) {
+      const blogs = getBlogs();
+      const tabs = [{ id: "all", label: "전체 블로그" }, ...blogs.map((b) => ({ id: b.id, label: b.title }))];
+      blogTabsEl.innerHTML = tabs
+        .map(
+          (t) => `<button type="button" class="blog-tab ${state.analyticsFilterBlog === t.id ? "active" : ""}" data-ablog="${escapeHtml(t.id)}">${escapeHtml(t.label)}</button>`
+        )
+        .join("");
+      blogTabsEl.querySelectorAll(".blog-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.analyticsFilterBlog = btn.dataset.ablog;
+          renderAnalyticsView();
+        });
+      });
+    }
+  }
+
+  const days = state.analyticsDays || 30;
+  const selBlog = state.analyticsFilterBlog || "all";
+  const sliceDays = (arr) => (Array.isArray(arr) ? arr.slice(-days) : []);
+
+  // 발행 글 편수 집계 (편당 수익·효율 분석용)
+  const pubCountByBlog = {};
+  state.postsIndex.forEach((p) => {
+    if (getPostStatus(p.id) === "skipped") return;
+    const bid = getPostBlogId(p);
+    pubCountByBlog[bid] = (pubCountByBlog[bid] || 0) + 1;
+  });
+
+  // 1) AdSense 렌더링 (설정된 경우에만)
+  if (adOn) {
+    const cur = ad.currency || "USD";
+    const dailySrc = selBlog === "all" ? ad.daily : ad.by_blog?.[selBlog]?.daily || [];
+    const rows = sliceDays(dailySrc);
+    const earn = rows.reduce((s, r) => s + Number(r.earnings || 0), 0);
+    const pvs = rows.reduce((s, r) => s + Number(r.page_views || 0), 0);
+    const imps = rows.reduce((s, r) => s + Number(r.impressions || 0), 0);
+    const clks = rows.reduce((s, r) => s + Number(r.clicks || 0), 0);
+    const rpm = pvs > 0 ? (earn / pvs) * 1000 : 0;
+    const ctr = imps > 0 ? (clks / imps) * 100 : 0;
+    const cpc = clks > 0 ? earn / clks : 0;
+
+    document.getElementById("adsense-meta-pill").textContent = `최근 ${days}일 · ${cur}`;
+    document.getElementById("adsense-kpi-row").innerHTML = `
+      <div class="analytics-kpi"><span>예상 수익</span><strong>${earn.toFixed(2)} ${escapeHtml(cur)}</strong><small>일평균 ${(earn / Math.max(1, rows.length)).toFixed(2)} ${escapeHtml(cur)}</small></div>
+      <div class="analytics-kpi"><span>페이지 RPM</span><strong>${rpm.toFixed(2)} ${escapeHtml(cur)}</strong><small>페이지뷰 ${pvs.toLocaleString("ko-KR")}</small></div>
+      <div class="analytics-kpi"><span>광고 클릭 · CTR</span><strong>${clks.toLocaleString("ko-KR")}회</strong><small>CTR ${ctr.toFixed(2)}% · 노출 ${imps.toLocaleString("ko-KR")}</small></div>
+      <div class="analytics-kpi"><span>클릭당 단가 (CPC)</span><strong>${cpc.toFixed(3)} ${escapeHtml(cur)}</strong><small>${selBlog === "all" ? "전체 도메인 합산" : escapeHtml(getBlogMeta(selBlog).title)}</small></div>
+    `;
+    document.getElementById("chart-adsense-daily").innerHTML = renderSimpleBarSvg(
+      rows,
+      "earnings",
+      "#10b981",
+      (v) => v.toFixed(1),
+      (r) => `${r.date}: ${Number(r.earnings || 0).toFixed(2)} ${cur} (PV ${r.page_views}, 클릭 ${r.clicks}, RPM ${r.rpm})`
+    );
+
+    const tbody = document.getElementById("adsense-blog-tbody");
+    const blogRows = getBlogs()
+      .map((b) => {
+        const bRows = sliceDays(ad.by_blog?.[b.id]?.daily || []);
+        const be = bRows.reduce((s, r) => s + Number(r.earnings || 0), 0);
+        const bpv = bRows.reduce((s, r) => s + Number(r.page_views || 0), 0);
+        const bimp = bRows.reduce((s, r) => s + Number(r.impressions || 0), 0);
+        const bclk = bRows.reduce((s, r) => s + Number(r.clicks || 0), 0);
+        const brpm = bpv > 0 ? (be / bpv) * 1000 : 0;
+        const bctr = bimp > 0 ? (bclk / bimp) * 100 : 0;
+        const cnt = pubCountByBlog[b.id] || 0;
+        const perPost = cnt > 0 ? be / cnt : 0;
+        return `
+          <tr>
+            <td>${getBlogBadgeHtml(b.id)}</td>
+            <td><strong>${be.toFixed(2)} ${escapeHtml(cur)}</strong></td>
+            <td>${bpv.toLocaleString("ko-KR")}</td>
+            <td>${brpm.toFixed(2)} ${escapeHtml(cur)}</td>
+            <td>${bctr.toFixed(2)}%</td>
+            <td>${cnt > 0 ? `${perPost.toFixed(2)} ${escapeHtml(cur)} <small style="opacity:.65">(${cnt}편)</small>` : "-"}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    tbody.innerHTML = blogRows || `<tr><td colspan="6" class="empty-cell">도메인별 수익 데이터가 없습니다.</td></tr>`;
+  }
+
+  // 2) GA4 렌더링 (설정된 경우에만)
+  if (gaOn) {
+    const dailySrc = selBlog === "all" ? ga.daily : ga.by_blog?.[selBlog]?.daily || [];
+    const rows = sliceDays(dailySrc);
+    const users = rows.reduce((s, r) => s + Number(r.users || 0), 0);
+    const sess = rows.reduce((s, r) => s + Number(r.sessions || 0), 0);
+    const pvs = rows.reduce((s, r) => s + Number(r.page_views || 0), 0);
+    const eng = rows.reduce((s, r) => s + Number(r.engaged_sessions || 0), 0);
+    const wDur = rows.reduce((s, r) => s + Number(r.avg_duration_sec || 0) * Math.max(1, Number(r.sessions || 0)), 0);
+    const avgDur = sess > 0 ? wDur / sess : 0;
+    const engRate = sess > 0 ? (eng / sess) * 100 : 0;
+
+    document.getElementById("ga4-meta-pill").textContent = `최근 ${days}일 · ${Object.keys(ga.by_blog || {}).length}개 속성 연동`;
+    document.getElementById("ga4-kpi-row").innerHTML = `
+      <div class="analytics-kpi"><span>순방문자 (활성 사용자)</span><strong>${users.toLocaleString("ko-KR")}명</strong><small>일평균 ${Math.round(users / Math.max(1, rows.length)).toLocaleString("ko-KR")}명</small></div>
+      <div class="analytics-kpi"><span>세션 · 페이지뷰</span><strong>${pvs.toLocaleString("ko-KR")}</strong><small>세션 ${sess.toLocaleString("ko-KR")} (세션당 ${(pvs / Math.max(1, sess)).toFixed(2)}p)</small></div>
+      <div class="analytics-kpi"><span>평균 체류시간</span><strong>${formatDurationSec(avgDur)}</strong><small>참여율 ${engRate.toFixed(1)}%</small></div>
+      <div class="analytics-kpi"><span>연동 블로그</span><strong>${Object.keys(ga.by_blog || {}).length}개</strong><small>미연동 블로그 자동 제외</small></div>
+    `;
+    document.getElementById("chart-ga4-daily").innerHTML = renderSimpleBarSvg(
+      rows,
+      "users",
+      "#2563eb",
+      (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v))),
+      (r) => `${r.date}: 방문자 ${r.users}명 · 세션 ${r.sessions} · PV ${r.page_views}`
+    );
+
+    const channels = selBlog === "all" ? ga.channels || [] : ga.by_blog?.[selBlog]?.channels || [];
+    const chTotal = channels.reduce((s, c) => s + Number(c.sessions || 0), 0);
+    document.getElementById("ga4-channels-wrap").innerHTML = channels.length
+      ? channels
+          .slice(0, 6)
+          .map((c) => {
+            const pct = chTotal > 0 ? Math.round((c.sessions / chTotal) * 100) : 0;
+            return `
+              <div class="channel-bar-row">
+                <div class="channel-bar-head"><span>${escapeHtml(c.channel)}</span><strong>${pct}% (${Number(c.sessions || 0).toLocaleString("ko-KR")})</strong></div>
+                <div class="channel-bar-track"><div class="channel-bar-fill" style="width:${pct}%"></div></div>
+              </div>
+            `;
+          })
+          .join("")
+      : `<div class="empty-state" style="padding:20px;">유입 채널 데이터가 없습니다.</div>`;
+
+    const pages = selBlog === "all" ? ga.top_pages || [] : ga.by_blog?.[selBlog]?.top_pages || [];
+    document.getElementById("ga4-pages-tbody").innerHTML = pages.length
+      ? pages
+          .slice(0, 10)
+          .map(
+            (pg) => `
+            <tr>
+              <td>${getBlogBadgeHtml(pg.blog)}</td>
+              <td><div class="page-title-cell">${escapeHtml(pg.title || pg.path)}</div><small class="mono-muted">${escapeHtml(pg.path)}</small></td>
+              <td><strong>${Number(pg.page_views || 0).toLocaleString("ko-KR")}</strong></td>
+              <td>${Number(pg.users || 0).toLocaleString("ko-KR")}</td>
+              <td>${formatDurationSec(pg.avg_duration_sec)}</td>
+            </tr>
+          `
+          )
+          .join("")
+      : `<tr><td colspan="5" class="empty-cell">인기 글 데이터가 없습니다.</td></tr>`;
+  }
+
+  // 3) Search Console 렌더링 (설정된 경우에만)
+  if (gscOn) {
+    const dailySrc = selBlog === "all" ? gsc.daily : gsc.by_blog?.[selBlog]?.daily || [];
+    const rows = sliceDays(dailySrc);
+    const clks = rows.reduce((s, r) => s + Number(r.clicks || 0), 0);
+    const imps = rows.reduce((s, r) => s + Number(r.impressions || 0), 0);
+    const ctr = imps > 0 ? (clks / imps) * 100 : 0;
+    const wPos = rows.reduce((s, r) => s + Number(r.position || 0) * Math.max(1, Number(r.impressions || 0)), 0);
+    const avgPos = imps > 0 ? wPos / imps : 0;
+
+    document.getElementById("gsc-meta-pill").textContent = `최근 ${days}일 · ${Object.keys(gsc.by_blog || {}).length}개 사이트 연동`;
+    document.getElementById("gsc-kpi-row").innerHTML = `
+      <div class="analytics-kpi"><span>구글 검색 클릭</span><strong>${clks.toLocaleString("ko-KR")}회</strong><small>일평균 ${Math.round(clks / Math.max(1, rows.length)).toLocaleString("ko-KR")}회</small></div>
+      <div class="analytics-kpi"><span>구글 검색 노출</span><strong>${imps.toLocaleString("ko-KR")}회</strong><small>검색 가시성 지표</small></div>
+      <div class="analytics-kpi"><span>평균 클릭률 (CTR)</span><strong>${ctr.toFixed(2)}%</strong><small>제목·메타 설명 매력도</small></div>
+      <div class="analytics-kpi"><span>평균 게재순위</span><strong>${avgPos > 0 ? `${avgPos.toFixed(1)}위` : "-"}</strong><small>낮을수록 상위 노출</small></div>
+    `;
+    document.getElementById("chart-gsc-daily").innerHTML = renderSimpleBarSvg(
+      rows,
+      "clicks",
+      "#8b5cf6",
+      (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v))),
+      (r) => `${r.date}: 클릭 ${r.clicks} · 노출 ${r.impressions} · CTR ${r.ctr}% · 평균 ${r.position}위`
+    );
+
+    const opps = selBlog === "all" ? gsc.opportunities || [] : gsc.by_blog?.[selBlog]?.opportunities || [];
+    document.getElementById("gsc-opps-tbody").innerHTML = opps.length
+      ? opps
+          .slice(0, 8)
+          .map(
+            (q) => `
+            <tr>
+              <td>${getBlogBadgeHtml(q.blog)}</td>
+              <td><strong>${escapeHtml(q.query)}</strong></td>
+              <td>${Number(q.impressions || 0).toLocaleString("ko-KR")}</td>
+              <td>${Number(q.clicks || 0).toLocaleString("ko-KR")}</td>
+              <td>${Number(q.ctr || 0).toFixed(1)}%</td>
+              <td><span class="pos-pill">${Number(q.position || 0).toFixed(1)}위</span></td>
+            </tr>
+          `
+          )
+          .join("")
+      : `<tr><td colspan="6" class="empty-cell">5~20위 개선 기회 키워드가 아직 없습니다.</td></tr>`;
+
+    const queries = selBlog === "all" ? gsc.top_queries || [] : gsc.by_blog?.[selBlog]?.top_queries || [];
+    document.getElementById("gsc-queries-tbody").innerHTML = queries.length
+      ? queries
+          .slice(0, 12)
+          .map(
+            (q) => `
+            <tr>
+              <td>${getBlogBadgeHtml(q.blog)}</td>
+              <td>${escapeHtml(q.query)}</td>
+              <td><strong>${Number(q.clicks || 0).toLocaleString("ko-KR")}</strong></td>
+              <td>${Number(q.impressions || 0).toLocaleString("ko-KR")}</td>
+              <td>${Number(q.ctr || 0).toFixed(1)}%</td>
+              <td>${Number(q.position || 0).toFixed(1)}위</td>
+            </tr>
+          `
+          )
+          .join("")
+      : `<tr><td colspan="6" class="empty-cell">상위 검색어 데이터가 없습니다.</td></tr>`;
+  }
+
+  // 4) 데이터 기반 자동 분석 인사이트 패널 (설정된 소스가 있을 때만 표시)
+  const serverInsights = Array.isArray(data?.insights) ? data.insights : [];
+  if (insightsPanel) {
+    if (anyOn && serverInsights.length > 0) {
+      insightsPanel.hidden = false;
+      document.getElementById("analytics-insights-count").textContent = `${serverInsights.length}건`;
+      document.getElementById("analytics-insights-list").innerHTML = serverInsights
+        .map((ins) => {
+          const srcLabel = { adsense: "AdSense", ga4: "GA4", gsc: "Search Console", cross: "교차 분석" }[ins.source] || ins.source;
+          return `
+            <article class="insight-card level-${escapeHtml(ins.level || "info")}">
+              <div class="insight-card-head">
+                <span class="insight-src">${escapeHtml(srcLabel)}</span>
+                <strong>${escapeHtml(ins.title)}</strong>
+              </div>
+              <div class="insight-metric">${escapeHtml(ins.metric || "")}</div>
+              <p class="insight-action">${escapeHtml(ins.action || "")}</p>
+            </article>
+          `;
+        })
+        .join("");
+    } else {
+      insightsPanel.hidden = true;
+    }
+  }
+
+  // 5) 미연동 소스 설정 가이드 (3개 모두 연동되면 자동 숨김, 1~2개 연동 시 접이식, 0개 연동 시 펼침)
+  const missing = [];
+  if (!adOn) missing.push("Google AdSense");
+  if (!gaOn) missing.push("Google Analytics 4 (GA4)");
+  if (!gscOn) missing.push("Google Search Console");
+
+  if (!missing.length) {
+    setupContainer.innerHTML = "";
+    return;
+  }
+
+  const setupBodyHtml = `
+    <p class="helper-note" style="margin-bottom:12px;">
+      미연동 항목(<strong>${missing.join(" · ")}</strong>)은 화면에 표시되지 않습니다. 아래 3단계로 <strong>원하는 항목만</strong> 서버 <code>~/.tistory-automation.env</code>에 추가하면 해당 섹션과 자동 분석이 즉시 활성화됩니다.
+    </p>
+    <div class="guide-grid">
+      <article class="panel guide-step">
+        <div class="step-num">1단계</div>
+        <h3>Google Cloud OAuth 클라이언트 생성 (1회)</h3>
+        <p>Google Cloud Console에서 프로젝트 1개를 만들고 <strong>AdSense Management API · Google Analytics Data API · Google Search Console API</strong> 중 원하는 API를 활성화한 뒤 <strong>OAuth 2.0 클라이언트 ID(데스크톱 앱)</strong>를 발급합니다.</p>
+        <div class="cmd-box">
+          <pre>cat &lt;&lt;'EOF' &gt;&gt; ~/.tistory-automation.env
+export GOOGLE_CLIENT_ID="여기에_클라이언트_ID"
+export GOOGLE_CLIENT_SECRET="여기에_클라이언트_시크릿"
+EOF</pre>
+          <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
+        </div>
+      </article>
+      <article class="panel guide-step">
+        <div class="step-num">2단계</div>
+        <h3>Refresh Token 1회 발급 &amp; 원하는 소스만 등록</h3>
+        <p><code>fetch_analytics.py</code>로 동의 URL을 받아 1회 승인하고, 사용할 GA4 속성 ID·Search Console 사이트만 선택적으로 추가합니다. (AdSense는 자동 인식)</p>
+        <div class="cmd-box">
+          <pre># 1) 동의 URL 출력 후 브라우저 승인 -> code 복사
+source ~/.tistory-automation.env
+python3 scripts/fetch_analytics.py auth-url
+python3 scripts/fetch_analytics.py exchange-code --code "복사한_CODE"
+
+# 2) 발급된 Refresh Token + 원하는 소스만 추가 (안 쓸 항목은 생략)
+export GOOGLE_REFRESH_TOKEN="발급받은_토큰"
+# GA4 사용 시 (티스토리 플러그인 GA4 속성 ID 숫자)
+export GA4_PROPERTY_SMARTINFO_DESK="123456789"
+export GA4_PROPERTY_MBITION="234567890"
+export GA4_PROPERTY_GLOBAL_POLICY="345678901"
+# Search Console 사용 시 (등록된 전체 블로그 자동 수집)
+export GOOGLE_GSC_ENABLED="true"</pre>
+          <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
+        </div>
+      </article>
+      <article class="panel guide-step">
+        <div class="step-num">3단계</div>
+        <h3>통계 자동 수집 Cron 등록 &amp; 즉시 테스트</h3>
+        <p>6시간마다 설정된 소스만 조회해 암호화 후 GitHub에 자동 반영합니다. (블로그 생성 실행기록은 건드리지 않습니다.)</p>
+        <div class="cmd-box">
+          <pre>curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-analytics.sh -o ~/tistory-automation-runner/run-analytics.sh
+curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/install-cron.sh -o ~/tistory-automation-runner/install-cron.sh
+chmod +x ~/tistory-automation-runner/*.sh
+~/tistory-automation-runner/install-cron.sh --analytics --schedule "15 */6 * * *"
+~/tistory-automation-runner/install-cron.sh --test --analytics</pre>
+          <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
+        </div>
+      </article>
+    </div>
+  `;
+
+  if (anyOn) {
+    setupContainer.innerHTML = `
+      <details class="panel setup-details">
+        <summary>미연동 데이터 소스 추가 연결하기 (${missing.join(" · ")})</summary>
+        <div style="margin-top:14px;">${setupBodyHtml}</div>
+      </details>
+    `;
+  } else {
+    setupContainer.innerHTML = `
+      <div class="panel">
+        <div class="panel-inline-head">
+          <h3>Google AdSense · GA4 · Search Console 연동 안내</h3>
+          <span class="meta-pill">미연동 상태</span>
+        </div>
+        ${setupBodyHtml}
+      </div>
+    `;
+  }
+
+  setupContainer.querySelectorAll("[data-copy-prev]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const pre = btn.previousElementSibling;
+      if (pre) copyText(pre.textContent || "", "명령어를 복사했습니다.");
+    });
+  });
+}
+
+// ============================================================================
 // 이벤트 바인딩
 // ============================================================================
 function switchView(viewName) {
@@ -2688,6 +3131,7 @@ function switchView(viewName) {
     btn.classList.toggle("active", btn.dataset.view === viewName);
   });
 
+  if (viewName === "analytics") renderAnalyticsView();
   if (viewName === "prompts") loadPromptTab();
   if (viewName === "cron") loadScriptTab();
   if (viewName === "settings" && !state.settingsViewLoaded) loadSettingsTab();
@@ -2767,6 +3211,18 @@ function bindEvents() {
   document.getElementById("kpi-pending")?.addEventListener("click", () => applyStatusFilter("pending"));
   document.getElementById("kpi-published")?.addEventListener("click", () => applyStatusFilter("published"));
   document.getElementById("kpi-last-run")?.addEventListener("click", () => switchView("runs"));
+  document.getElementById("kpi-revenue")?.addEventListener("click", () => switchView("analytics"));
+
+  // 수익·트래픽 분석 기간 버튼
+  document.querySelectorAll("#analytics-period-seg .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.analyticsDays = Number(btn.dataset.days || 30);
+      document.querySelectorAll("#analytics-period-seg .seg-btn").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+      renderAnalyticsView();
+    });
+  });
 
   // 키보드 단축키 (데스크톱 검토 속도 향상: / 검색, ↑↓ 또는 j/k 글 이동)
   document.addEventListener("keydown", (e) => {

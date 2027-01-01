@@ -68,6 +68,13 @@
           <span>자동 실행 기록</span>
         </button>
 
+        <button class="nav-item" data-view="analytics" type="button">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          </span>
+          <span>수익 · 트래픽 분석</span>
+        </button>
+
         <button class="nav-item" data-view="prompts" type="button">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
@@ -145,6 +152,10 @@
         <div class="stat-cell clickable" id="kpi-last-run" role="button" tabindex="0" title="자동 실행 기록 보기">
           <span class="stat-label">최근 자동 실행</span>
           <strong class="stat-value small" id="stat-last-run">-</strong>
+        </div>
+        <div class="stat-cell clickable" id="kpi-revenue" role="button" tabindex="0" title="수익 · 트래픽 분석 보기" hidden>
+          <span class="stat-label" id="stat-revenue-label">최근 30일 수익</span>
+          <strong class="stat-value small" id="stat-revenue">-</strong>
         </div>
         <div class="stat-actions">
           <button class="btn-sync-db" id="btn-sync-github-top" type="button" hidden>GitHub DB 동기화</button>
@@ -294,6 +305,170 @@
             </table>
           </div>
         </div>
+      </section>
+
+      <!-- [뷰 2-B] 수익 · 트래픽 분석 (AdSense · GA4 · Search Console — 설정된 소스만 표시) -->
+      <section class="view" id="view-analytics">
+        <div class="section-head">
+          <div>
+            <h2>수익 · 트래픽 · SEO 통합 분석</h2>
+            <p>실제 연동이 완료된 Google 데이터(AdSense · GA4 · Search Console)만 표시하며, 미연동 항목은 자동으로 숨깁니다.</p>
+          </div>
+          <div class="analytics-head-meta">
+            <div class="source-pills" id="analytics-source-pills"></div>
+            <span class="meta-pill" id="analytics-updated-at">연동 대기 중</span>
+          </div>
+        </div>
+
+        <div class="analytics-filter-bar" id="analytics-filter-bar" hidden>
+          <div class="blog-filter-bar" id="analytics-blog-tabs" role="tablist" aria-label="분석 블로그 선택"></div>
+          <div class="segmented" id="analytics-period-seg" role="group" aria-label="분석 기간">
+            <button type="button" class="seg-btn" data-days="7">7일</button>
+            <button type="button" class="seg-btn" data-days="14">14일</button>
+            <button type="button" class="seg-btn active" data-days="30">30일</button>
+          </div>
+        </div>
+
+        <!-- 자동 분석 & 실행 인사이트 -->
+        <div class="panel" id="analytics-insights-panel" hidden style="margin-bottom: 16px;">
+          <div class="panel-inline-head">
+            <h3>데이터 기반 자동 분석 &amp; 개선 인사이트</h3>
+            <span class="meta-pill" id="analytics-insights-count">0건</span>
+          </div>
+          <div class="insight-list" id="analytics-insights-list"></div>
+        </div>
+
+        <!-- 1. Google AdSense 수익 패널 (설정 시에만 표시) -->
+        <div class="panel" id="analytics-adsense-panel" hidden style="margin-bottom: 16px;">
+          <div class="panel-inline-head">
+            <h3>Google AdSense 수익 현황</h3>
+            <span class="meta-pill" id="adsense-meta-pill">-</span>
+          </div>
+          <div class="analytics-kpi-row" id="adsense-kpi-row"></div>
+          <div class="charts-grid" style="margin-top: 12px;">
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <strong>일별 예상 수익 추이</strong>
+                <span class="chart-legend"><span class="leg-item"><i class="leg-dot en"></i>예상 수익</span></span>
+              </div>
+              <div class="chart-svg-wrap" id="chart-adsense-daily"></div>
+            </div>
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <strong>블로그별 수익 · RPM · 편당 효율 비교</strong>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table compact-table">
+                  <thead>
+                    <tr>
+                      <th>블로그</th>
+                      <th>예상 수익</th>
+                      <th>페이지뷰</th>
+                      <th>페이지 RPM</th>
+                      <th>CTR</th>
+                      <th>글 1편당 수익</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adsense-blog-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Google Analytics 4 방문자 패널 (설정 시에만 표시) -->
+        <div class="panel" id="analytics-ga4-panel" hidden style="margin-bottom: 16px;">
+          <div class="panel-inline-head">
+            <h3>Google Analytics 4 (GA4) 방문자 · 인기 글</h3>
+            <span class="meta-pill" id="ga4-meta-pill">-</span>
+          </div>
+          <div class="analytics-kpi-row" id="ga4-kpi-row"></div>
+          <div class="charts-grid" style="margin-top: 12px;">
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <strong>일별 순방문자 추이</strong>
+                <span class="chart-legend"><span class="leg-item"><i class="leg-dot ko"></i>순방문자</span></span>
+              </div>
+              <div class="chart-svg-wrap" id="chart-ga4-daily"></div>
+            </div>
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <strong>유입 채널 분포 (세션 기준)</strong>
+              </div>
+              <div class="channel-bars" id="ga4-channels-wrap"></div>
+            </div>
+          </div>
+          <div class="table-wrap" style="margin-top: 14px;">
+            <table class="data-table compact-table">
+              <thead>
+                <tr>
+                  <th>블로그</th>
+                  <th>인기 글 / 경로</th>
+                  <th>페이지뷰</th>
+                  <th>순방문자</th>
+                  <th>평균 체류</th>
+                </tr>
+              </thead>
+              <tbody id="ga4-pages-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 3. Google Search Console SEO 패널 (설정 시에만 표시) -->
+        <div class="panel" id="analytics-gsc-panel" hidden style="margin-bottom: 16px;">
+          <div class="panel-inline-head">
+            <h3>Google Search Console 검색 성과 &amp; SEO 기회</h3>
+            <span class="meta-pill" id="gsc-meta-pill">-</span>
+          </div>
+          <div class="analytics-kpi-row" id="gsc-kpi-row"></div>
+          <div class="charts-grid" style="margin-top: 12px;">
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <strong>일별 구글 검색 클릭 추이</strong>
+                <span class="chart-legend"><span class="leg-item"><i class="leg-dot auto"></i>검색 클릭</span></span>
+              </div>
+              <div class="chart-svg-wrap" id="chart-gsc-daily"></div>
+            </div>
+            <div class="chart-card">
+              <div class="chart-card-head">
+                <strong>1페이지 진입 직전 · 저CTR 개선 기회 키워드</strong>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table compact-table">
+                  <thead>
+                    <tr>
+                      <th>블로그</th>
+                      <th>검색어</th>
+                      <th>노출</th>
+                      <th>클릭</th>
+                      <th>CTR</th>
+                      <th>순위</th>
+                    </tr>
+                  </thead>
+                  <tbody id="gsc-opps-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="table-wrap" style="margin-top: 14px;">
+            <table class="data-table compact-table">
+              <thead>
+                <tr>
+                  <th>블로그</th>
+                  <th>상위 유입 검색어</th>
+                  <th>클릭</th>
+                  <th>노출</th>
+                  <th>CTR</th>
+                  <th>평균 순위</th>
+                </tr>
+              </thead>
+              <tbody id="gsc-queries-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 미연동 소스 설정 가이드 (0개 연동 시 펼쳐서 표시, 1개 이상 연동 시 접이식) -->
+        <div id="analytics-setup-container"></div>
       </section>
 
       <!-- [뷰 3] 프롬프트 센터 -->
@@ -492,6 +667,8 @@ python3 card_gen.py &lt;slug&gt;.json</pre>
 
         <div class="subtab-bar" id="script-tabs">
           <button type="button" class="subtab active" data-file="scripts/run-daily.sh">run-daily.sh (통합 실행기)</button>
+          <button type="button" class="subtab" data-file="scripts/run-analytics.sh">run-analytics.sh (통계 수집기)</button>
+          <button type="button" class="subtab" data-file="scripts/fetch_analytics.py">fetch_analytics.py (AdSense·GA4·GSC)</button>
           <button type="button" class="subtab" data-file="scripts/install-cron.sh">install-cron.sh (Cron 등록)</button>
           <button type="button" class="subtab" data-file="scripts/post_processor.py">post_processor.py (후처리·SEO)</button>
           <button type="button" class="subtab" data-file="scripts/vault.py">vault.py (AES-256 금고)</button>
@@ -601,6 +778,9 @@ python3 card_gen.py &lt;slug&gt;.json</pre>
       </button>
       <button class="mob-tab" data-view="runs" type="button">
         <span>실행기록</span>
+      </button>
+      <button class="mob-tab" data-view="analytics" type="button">
+        <span>수익·분석</span>
       </button>
       <button class="mob-tab" data-view="prompts" type="button">
         <span>프롬프트</span>

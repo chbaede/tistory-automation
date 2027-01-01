@@ -110,6 +110,19 @@
     "multiplex_at_bottom": true,
     "include_loader_script": true
   },
+  "analytics": {
+    "adsense_account": "",
+    "ga4_properties": {
+      "smartinfo-desk": "",
+      "mbition": "",
+      "global-policy": ""
+    },
+    "gsc_sites": {
+      "smartinfo-desk": "",
+      "mbition": "",
+      "global-policy": ""
+    }
+  },
   "cron": {
     "timezone": "Europe/Berlin"
   },
