@@ -196,6 +196,11 @@ finalize_and_push() {
     python3 scripts/post_processor.py record-usage --input "$WORKDIR/usage_raw.json" || true
   fi
 
+  if [[ -n "${GOOGLE_REFRESH_TOKEN:-}" && -f "scripts/fetch_analytics.py" ]]; then
+    log "수익·트래픽·SEO 통계(AdSense·GA4·GSC) 동시 갱신 중..."
+    python3 scripts/fetch_analytics.py fetch || log "경고: 통계 갱신 일부 실패 (글 커밋은 계속 진행)"
+  fi
+
   if [[ -n "${DASHBOARD_PASSWORD:-}" ]]; then
     python3 scripts/vault.py encrypt-all
   fi
@@ -214,9 +219,12 @@ finalize_and_push() {
 }
 
 if [[ "$PUSH_TEST_ONLY" == "true" ]]; then
-  log "푸시 테스트 모드: 실행 기록(runs.json)은 건드리지 않고 쿼터 수집·암호화·GitHub 푸시만 테스트합니다."
+  log "푸시 테스트 모드: 실행 기록(runs.json)은 건드리지 않고 쿼터·통계 수집·암호화·GitHub 푸시만 테스트합니다."
   if agy usage --json > "$WORKDIR/usage_raw.json" 2>/dev/null; then
     python3 scripts/post_processor.py record-usage --input "$WORKDIR/usage_raw.json" || true
+  fi
+  if [[ -n "${GOOGLE_REFRESH_TOKEN:-}" && -f "scripts/fetch_analytics.py" ]]; then
+    python3 scripts/fetch_analytics.py fetch || true
   fi
   if [[ -n "${DASHBOARD_PASSWORD:-}" ]]; then
     python3 scripts/vault.py encrypt-all

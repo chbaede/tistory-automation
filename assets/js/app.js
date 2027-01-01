@@ -3325,13 +3325,12 @@ export GOOGLE_GSC_ENABLED="true"</pre>
       </article>
       <article class="panel guide-step">
         <div class="step-num">3단계</div>
-        <h3>통계 자동 수집 Cron 등록 &amp; 즉시 테스트</h3>
-        <p>6시간마다 설정된 소스만 조회해 암호화 후 GitHub에 자동 반영합니다. (블로그 생성 실행기록은 건드리지 않습니다.)</p>
+        <h3>최신 실행기 반영 (글 생성 시 1커밋 동시 갱신)</h3>
+        <p>별도 통계 Cron 없이, 자동 Cron·수동 글 생성 시 <code>run-daily.sh</code>가 수익·트래픽·SEO 통계와 사용 토큰을 한 번의 커밋에 함께 갱신합니다.</p>
         <div class="cmd-box">
-          <pre>curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-analytics.sh -o ~/tistory-automation-runner/run-analytics.sh
-curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/install-cron.sh -o ~/tistory-automation-runner/install-cron.sh
+          <pre>curl -fsSL https://raw.githubusercontent.com/chbaede/tistory-automation/main/scripts/run-daily.sh -o ~/tistory-automation-runner/run-daily.sh
 chmod +x ~/tistory-automation-runner/*.sh
-~/tistory-automation-runner/install-cron.sh --analytics --schedule "15 */6 * * *"
+# (선택) 통계만 1회 즉시 갱신
 ~/tistory-automation-runner/install-cron.sh --test --analytics</pre>
           <button type="button" class="btn-copy-mini" data-copy-prev>복사</button>
         </div>
