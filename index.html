@@ -253,6 +253,22 @@
         </div>
 
         <div class="panel">
+          <div class="runs-toolbar">
+            <div class="runs-toolbar-filters">
+              <select id="runs-month-filter" class="select-input" aria-label="실행 기록 월별 필터">
+                <option value="all">전체 월</option>
+              </select>
+              <select id="runs-blog-filter" class="select-input" aria-label="실행 기록 블로그 필터">
+                <option value="all">전체 블로그</option>
+              </select>
+              <select id="runs-status-filter" class="select-input" aria-label="실행 기록 상태 필터">
+                <option value="all">전체 상태</option>
+                <option value="success">성공만</option>
+                <option value="issue">실패 · 부분성공만</option>
+              </select>
+            </div>
+            <div class="runs-period-summary" id="runs-period-summary"></div>
+          </div>
           <div class="table-wrap">
             <table class="data-table" id="runs-table">
               <thead>

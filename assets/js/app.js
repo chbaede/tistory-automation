@@ -35,6 +35,9 @@ const state = {
   filterMonth: "all",
   filterCategory: "all",
   filterStatus: "pending",
+  runsFilterMonth: "latest",
+  runsFilterBlog: "all",
+  runsFilterStatus: "all",
   publishedMap: loadPublishedMap(),
   skippedMap: loadSkippedMap(),
   channelMap: loadChannelMap(),
@@ -2381,6 +2384,59 @@ function renderRunsAnalytics(publishRuns) {
   tokenEl.innerHTML = `<svg viewBox="0 0 ${w1} ${h1}" role="img" aria-label="최근 실행별 토큰 사용량 추이">${bars2}</svg>`;
 }
 
+function getRunMonthBerlin(run) {
+  const iso = run?.finished_at || run?.started_at;
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 7);
+  const tz = state.settings?.cron?.timezone || "Europe/Berlin";
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit" })
+      .formatToParts(d)
+      .map((p) => [p.type, p.value])
+  );
+  return parts.year && parts.month ? `${parts.year}-${parts.month}` : String(iso).slice(0, 7);
+}
+
+function populateRunsFilters(publishRuns) {
+  const monthSel = document.getElementById("runs-month-filter");
+  const blogSel = document.getElementById("runs-blog-filter");
+  if (monthSel) {
+    const counts = new Map();
+    publishRuns.forEach((r) => {
+      const ym = getRunMonthBerlin(r);
+      if (ym) counts.set(ym, (counts.get(ym) || 0) + 1);
+    });
+    const months = [...counts.keys()].sort((a, b) => b.localeCompare(a));
+    if (state.runsFilterMonth === "latest") {
+      state.runsFilterMonth = months[0] || "all";
+    } else if (state.runsFilterMonth !== "all" && !months.includes(state.runsFilterMonth)) {
+      state.runsFilterMonth = months[0] || "all";
+    }
+    monthSel.innerHTML = `<option value="all">전체 월 (${publishRuns.length}회)</option>`;
+    months.forEach((ym) => {
+      const [y, m] = ym.split("-");
+      const opt = document.createElement("option");
+      opt.value = ym;
+      opt.textContent = `${y}년 ${Number(m)}월 (${counts.get(ym)}회)`;
+      monthSel.appendChild(opt);
+    });
+    monthSel.value = state.runsFilterMonth;
+  }
+
+  if (blogSel) {
+    const blogs = getBlogs();
+    blogSel.innerHTML = `<option value="all">전체 블로그</option>`;
+    blogs.forEach((b) => {
+      const opt = document.createElement("option");
+      opt.value = b.id;
+      opt.textContent = b.title;
+      blogSel.appendChild(opt);
+    });
+    blogSel.value = state.runsFilterBlog;
+  }
+}
+
 function renderRuns() {
   const updatedEl = document.getElementById("runs-updated-at");
   if (updatedEl) {
@@ -2388,14 +2444,34 @@ function renderRuns() {
   }
 
   const publishRuns = getPublishRuns();
+  populateRunsFilters(publishRuns);
   renderRunsAnalytics(publishRuns);
+
+  const filteredRuns = publishRuns.filter((r) => {
+    if (state.runsFilterMonth !== "all" && getRunMonthBerlin(r) !== state.runsFilterMonth) return false;
+    const bid = LEGACY_BLOG_ALIAS[r.blog] || r.blog || "smartinfo-desk";
+    if (state.runsFilterBlog !== "all" && bid !== state.runsFilterBlog) return false;
+    if (state.runsFilterStatus === "success" && r.status !== "success") return false;
+    if (state.runsFilterStatus === "issue" && r.status === "success") return false;
+    return true;
+  });
+
+  const summaryEl = document.getElementById("runs-period-summary");
+  if (summaryEl) {
+    const sumPosts = filteredRuns.reduce((s, r) => s + Number(r.generated_count || 0), 0);
+    const sumTok = filteredRuns.reduce((s, r) => s + Number(r.token_usage?.total_tokens || 0), 0);
+    const okCnt = filteredRuns.filter((r) => r.status === "success").length;
+    const okRate = filteredRuns.length ? Math.round((okCnt / filteredRuns.length) * 100) : 0;
+    summaryEl.textContent = `표시 ${filteredRuns.length}회 · 생성 ${sumPosts}편 · 누적 ${sumTok.toLocaleString("ko-KR")} 토큰 · 성공률 ${okRate}%`;
+  }
+
   const tbody = document.getElementById("runs-tbody");
-  if (!publishRuns.length) {
-    tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">아직 기록된 글 생성 실행 이력이 없습니다.</td></tr>`;
+  if (!filteredRuns.length) {
+    tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">선택한 조건에 해당하는 실행 이력이 없습니다.</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = publishRuns
+  tbody.innerHTML = filteredRuns
     .map((r, idx) => {
       const statusLabel = r.status === "success" ? "성공" : r.status === "partial" ? "부분성공" : "실패";
       const blogTag = `${getBlogBadgeHtml(r.blog || "smartinfo-desk")} `;
@@ -2425,21 +2501,25 @@ function renderRuns() {
         r.topic_model && r.post_model
           ? `<div style="display:flex;flex-direction:column;gap:3px;"><span class="model-pill">발굴: ${escapeHtml(r.topic_model)}</span><span class="model-pill">작성: ${escapeHtml(r.post_model)}</span></div>`
           : `<span class="model-pill">${escapeHtml(r.model || "agy 기본 모델")}</span>`;
+      const firstPostId = Array.isArray(r.post_ids) && r.post_ids.length ? r.post_ids[0] : "";
+      const genHtml = firstPostId
+        ? `<button type="button" class="run-jump-btn" data-jump-post="${escapeHtml(firstPostId)}" title="이 실행에서 생성된 글 열기">${r.generated_count ?? 0} / ${r.requested_count ?? 0}편 ↗</button>`
+        : `${r.generated_count ?? 0} / ${r.requested_count ?? 0}편`;
       const msgHtml =
         r.status === "failed" || r.status === "partial"
           ? `<div class="run-err-msg">${escapeHtml(r.message || "-")}</div><button type="button" class="btn-ghost" style="margin-top:6px;padding:4px 8px;font-size:12px;" data-copy-run-idx="${idx}">오류 복사</button>`
           : escapeHtml(r.message || "-");
       return `
         <tr class="${rowClass}">
-          <td>${escapeHtml(formatKst(r.finished_at || r.started_at))}</td>
+          <td style="white-space:nowrap;">${escapeHtml(formatKst(r.finished_at || r.started_at))}</td>
           <td>${blogTag}${escapeHtml(triggerLabel)}</td>
           <td><span class="run-badge ${escapeHtml(r.status)}">${statusLabel}</span></td>
-          <td>${r.generated_count ?? 0} / ${r.requested_count ?? 0}편</td>
-          <td>${r.avg_chars ? `${Number(r.avg_chars).toLocaleString("ko-KR")}자` : "-"}</td>
-          <td>${r.avg_seo_score ? `${r.avg_seo_score}점` : "-"}</td>
+          <td style="white-space:nowrap;">${genHtml}</td>
+          <td style="white-space:nowrap;">${r.avg_chars ? `${Number(r.avg_chars).toLocaleString("ko-KR")}자` : "-"}</td>
+          <td style="white-space:nowrap;">${r.avg_seo_score ? `${r.avg_seo_score}점` : "-"}</td>
           <td>${modelHtml}</td>
           <td>${tokenHtml}</td>
-          <td>${r.duration_sec ? `${r.duration_sec}초` : "-"}</td>
+          <td style="white-space:nowrap;">${r.duration_sec ? `${r.duration_sec}초` : "-"}</td>
           <td>${msgHtml}</td>
         </tr>
       `;
@@ -2448,9 +2528,18 @@ function renderRuns() {
 
   tbody.querySelectorAll("[data-copy-run-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const r = publishRuns[Number(btn.dataset.copyRunIdx)];
+      const r = filteredRuns[Number(btn.dataset.copyRunIdx)];
       if (!r) return;
       copyText(`[${r.run_id}] (${r.status}) ${r.message || ""}`, "실행 오류 로그를 복사했습니다.");
+    });
+  });
+
+  tbody.querySelectorAll("[data-jump-post]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const pid = btn.dataset.jumpPost;
+      if (!pid) return;
+      applyStatusFilter("all", true);
+      selectPost(pid, true);
     });
   });
 }
@@ -2613,6 +2702,21 @@ function bindEvents() {
     if (filtered.length > 0 && !filtered.some((p) => p.id === state.selectedPostId)) {
       selectPost(filtered[0].id, false);
     }
+  });
+
+  document.getElementById("runs-month-filter")?.addEventListener("change", (e) => {
+    state.runsFilterMonth = e.target.value;
+    renderRuns();
+  });
+
+  document.getElementById("runs-blog-filter")?.addEventListener("change", (e) => {
+    state.runsFilterBlog = e.target.value;
+    renderRuns();
+  });
+
+  document.getElementById("runs-status-filter")?.addEventListener("change", (e) => {
+    state.runsFilterStatus = e.target.value;
+    renderRuns();
   });
 
   document.getElementById("category-filter")?.addEventListener("change", (e) => {
