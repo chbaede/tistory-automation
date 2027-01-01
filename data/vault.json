@@ -2,8 +2,8 @@
   "v": 1,
   "alg": "PBKDF2-SHA256+AES-256-CBC+HMAC-SHA256",
   "iter": 200000,
-  "salt": "Litd1TTyC/wxzRKM59A0Iw==",
-  "iv": "WBgNEEF0MzutqOGj4v8cTQ==",
-  "mac": "hIvIENLIsTZ60tpOUxVm04ke28yNG2+5fVsHX+JeTII=",
-  "ct": "RliVWDmCcDx4hjMMNkW4v3+xbrTaRwiMGbSeyZcu4tIeL0ouUT4tgHZvlW6iacal"
+  "salt": "d3PD29FhP/1XtHypdLfTgw==",
+  "iv": "ZAL/fexu/VDcEAATWBwS8w==",
+  "mac": "nL5R9zZna5yrOnI0N+IAjjIhRxH2vef01XvVJkdDWe4=",
+  "ct": "4La3KUFsgGIzMmd11XvH8MeEDNSAoSn+y38ajl8IBCV6qD4ZyEpy9sJ+u7eILARD"
 }
