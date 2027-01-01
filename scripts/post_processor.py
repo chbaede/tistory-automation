@@ -13,7 +13,10 @@ import html
 import json
 import os
 import re
+import subprocess
 import sys
+import urllib.parse
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -388,9 +391,147 @@ def cmd_render_topic_prompt(args: argparse.Namespace) -> None:
     sys.stdout.write(rendered)
 
 
+def _tokenize_for_match(text: str) -> set[str]:
+    s = urllib.parse.unquote(str(text or "")).lower()
+    s = re.sub(r"[^0-9a-z가-힣]+", " ", s)
+    return {t for t in s.split() if len(t) >= 2}
+
+
+def select_related_published_posts(blog_id: str, topic: dict[str, Any], limit: int = 8) -> str:
+    """같은 블로그의 실제 발행된 글(published_url 보유) 중 현재 주제와 관련도 높은 후보 목록을 생성."""
+    index_data = load_json(INDEX_PATH, {"posts": []})
+    posts = index_data.get("posts", [])
+    if not posts:
+        return "(없음)"
+
+    topic_cat = str(topic.get("category") or "").strip().lower()
+    topic_reg = str(topic.get("region") or "").strip().upper()
+    topic_tokens = _tokenize_for_match(
+        " ".join(
+            [
+                str(topic.get("policy_name") or ""),
+                str(topic.get("main_keyword") or ""),
+                " ".join(topic.get("sub_keywords") or []),
+                str(topic.get("target_audience") or ""),
+            ]
+        )
+    )
+
+    scored: list[tuple[int, str, dict[str, Any]]] = []
+    for p in posts:
+        p_blog = p.get("blog") or ("global-policy" if p.get("lang") == "en" else "smartinfo-desk")
+        if p_blog != blog_id:
+            continue
+        pub_url = str(p.get("published_url") or "").strip()
+        if not pub_url.startswith("http"):
+            continue
+        if p.get("status") == "skipped":
+            continue
+
+        score = 0
+        if topic_cat and str(p.get("category") or "").strip().lower() == topic_cat:
+            score += 3
+        if topic_reg and str(p.get("region") or "").strip().upper() == topic_reg:
+            score += 2
+        p_tokens = _tokenize_for_match(
+            " ".join([str(p.get("title") or ""), str(p.get("main_keyword") or ""), " ".join(p.get("tags") or [])])
+        )
+        overlap = len(topic_tokens & p_tokens)
+        score += min(6, overlap * 2)
+        scored.append((score, str(p.get("date") or ""), p))
+
+    if not scored:
+        return "(없음)"
+
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    # 관련도 높은 순으로 최대 limit개 전달 (프롬프트에서 자연스럽게 관련 있는 글만 골라 링크)
+    selected = [p for _, _, p in scored[:limit]]
+    lines = []
+    for p in selected:
+        reg_str = f" · Region: {p.get('region')}" if p.get("region") and p.get("region") != "KR" else ""
+        lines.append(
+            f"- {p.get('title', '')} (Category: {p.get('category', '')}{reg_str}) | URL: {p.get('published_url', '')}"
+        )
+    return "\n".join(lines)
+
+
+def cmd_sync_sitemaps(args: argparse.Namespace) -> None:
+    """각 블로그의 sitemap.xml에서 신규 발행 URL을 자동 수집해 posts-index.json에 반영합니다."""
+    settings = load_settings()
+    blogs = settings.get("blogs", [])
+    index_data = load_json(INDEX_PATH, {"updated_at": "", "total_posts": 0, "posts": []})
+    posts = index_data.get("posts", [])
+    if not posts:
+        print(json.dumps({"updated": 0}))
+        return
+
+    updated_total = 0
+    for b in blogs:
+        base_url = str(b.get("url") or "").rstrip("/")
+        if not base_url.startswith("http"):
+            continue
+        sitemap_url = f"{base_url}/sitemap.xml"
+        try:
+            proc = subprocess.run(
+                ["curl", "-fsSL", "--max-time", "12", sitemap_url],
+                capture_output=True,
+                check=True,
+            )
+            root_xml = ET.fromstring(proc.stdout)
+        except Exception:
+            continue
+
+        ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+        entry_urls = [
+            (u.findtext("s:loc", "", ns) or "").strip()
+            for u in root_xml.findall("s:url", ns)
+            if "/entry/" in (u.findtext("s:loc", "", ns) or "")
+        ]
+        if not entry_urls:
+            continue
+
+        url_tokens = [(u, _tokenize_for_match(u.split("/entry/", 1)[1])) for u in entry_urls]
+        bid = b["id"]
+        for item in posts:
+            item_blog = item.get("blog") or ("global-policy" if item.get("lang") == "en" else "smartinfo-desk")
+            if item_blog != bid or item.get("status") == "skipped":
+                continue
+            if item.get("published_url"):
+                continue
+            t_tokens = _tokenize_for_match(item.get("title", ""))
+            best_url, best_score = "", 0.0
+            for u, ut in url_tokens:
+                if not ut or not t_tokens:
+                    continue
+                inter = len(t_tokens & ut)
+                score = inter / max(1, min(len(t_tokens), len(ut)))
+                if score > best_score:
+                    best_score = score
+                    best_url = u
+            if best_url and best_score >= 0.6:
+                item["published_url"] = best_url
+                if item.get("status", "pending") == "pending":
+                    item["status"] = "published"
+                updated_total += 1
+                pfile = ROOT_DIR / str(item.get("data_file") or "")
+                if pfile.exists():
+                    pdata = load_json(pfile, {})
+                    if pdata:
+                        pdata["published_url"] = best_url
+                        if pdata.get("status", "pending") == "pending":
+                            pdata["status"] = "published"
+                        save_json(pfile, pdata)
+
+    if updated_total > 0:
+        index_data["updated_at"] = kst_now().isoformat(timespec="seconds")
+        save_json(INDEX_PATH, index_data)
+    print(json.dumps({"updated": updated_total}, ensure_ascii=False))
+
+
 def cmd_render_post_prompt(args: argparse.Namespace) -> None:
     settings = load_settings()
     blog_cfg = resolve_blog_config(settings, getattr(args, "blog", None))
+    blog_id = blog_cfg["id"]
     lang = blog_cfg.get("lang", "ko")
     template = (ROOT_DIR / blog_cfg["post_prompt"]).read_text(encoding="utf-8")
     topic = load_json(Path(args.topic_json), {})
@@ -401,6 +542,7 @@ def cmd_render_post_prompt(args: argparse.Namespace) -> None:
         f"- {src.get('name', '')}: {src.get('url', '')}"
         for src in topic.get("official_sources", [])
     )
+    related_posts_block = select_related_published_posts(blog_id, topic, limit=8)
 
     rendered = (
         template.replace("{{TODAY_DATE}}", now.strftime("%Y-%m-%d"))
@@ -415,6 +557,7 @@ def cmd_render_post_prompt(args: argparse.Namespace) -> None:
         .replace("{{TARGET_AUDIENCE}}", topic.get("target_audience", ""))
         .replace("{{KEY_FACTS}}", key_facts)
         .replace("{{OFFICIAL_SOURCES}}", sources)
+        .replace("{{RELATED_PUBLISHED_POSTS}}", related_posts_block)
     )
 
     if args.retry_expand:
@@ -999,6 +1142,9 @@ def main() -> None:
     p_usage.add_argument("--input", default="")
     p_usage.add_argument("--host", default="")
     p_usage.set_defaults(func=cmd_record_usage)
+
+    p_sm = sub.add_parser("sync-sitemaps")
+    p_sm.set_defaults(func=cmd_sync_sitemaps)
 
     args = parser.parse_args()
     args.func(args)

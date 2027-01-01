@@ -230,6 +230,9 @@ if [[ "$PUSH_TEST_ONLY" == "true" ]]; then
   exit 0
 fi
 
+# 신규 발행된 티스토리 URL 자동 동기화 (내부 링크용 · 실패해도 생성 흐름 유지)
+python3 scripts/post_processor.py sync-sitemaps >/dev/null 2>&1 || true
+
 # Step 1: 주제 발굴
 log "1단계: 최신 정책 주제 ${POSTS_PER_DAY}개 발굴 중..."
 TOPIC_PROMPT_FILE="$WORKDIR/topic_prompt.txt"

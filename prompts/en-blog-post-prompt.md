@@ -16,6 +16,8 @@ Your job is to turn dense official government announcements into clear, trustwor
 {{KEY_FACTS}}
 - Official Reference Links:
 {{OFFICIAL_SOURCES}}
+- Already Published Posts on This Blog (**verified live URLs — link ONLY when topically relevant; NEVER fabricate or guess URLs**):
+{{RELATED_PUBLISHED_POSTS}}
 
 ---
 
@@ -40,10 +42,14 @@ Wrap the entire article in a single container so it renders cleanly on any Tisto
 6. `<!-- AD_SLOT_DISPLAY_2 -->`
 7. **`<h2>Key Dates & How to Apply</h2>`**: Exact effective dates, deadlines, required documents, and numbered `<ol>` step-by-step instructions referencing the official portal.
 8. **`<h2>Frequently Asked Questions</h2>`**: 4–5 styled Q&A cards (`background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 18px; margin-bottom: 12px;`).
-9. **`<h2>Official Source & Last Updated</h2>`**:
+9. **Related Guides & Internal Linking (SEO Dwell-Time Booster)**:
+   - When `Already Published Posts on This Blog` contains genuinely related articles (same country, overlapping tax/visa/wage/benefit theme, or a natural next question for the reader), weave **1–2 natural contextual `<a href="EXACT_URL" target="_blank" rel="noopener noreferrer" style="color: #1d4ed8; font-weight: 600;">descriptive keyword anchor</a>`** links inside the body paragraphs (never generic *"click here"*).
+   - Right above `Official Source & Last Updated`, include a clean `"Related Official Policy Guides"` callout box (`background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 16px 20px; margin: 22px 0;`) with **2–3 clickable `<a href="...">`** links chosen strictly from `Already Published Posts on This Blog`.
+   - **Never force irrelevant links or invent URLs**: if no published post is genuinely related (or the list is empty), omit the Related Guides box rather than linking unrelated topics.
+10. **`<h2>Official Source & Last Updated</h2>`**:
    - Clickable official `<a href="..." target="_blank" rel="noopener noreferrer">` links including `{{SOURCE_URL}}`.
    - Explicit `Last Updated: {{TODAY_DATE}}` + brief YMYL accuracy disclaimer box.
-10. `<!-- AD_SLOT_MULTIPLEX -->`
+11. `<!-- AD_SLOT_MULTIPLEX -->`
 
 ### Inline Style Guide
 - `<h2>`: `style="font-size: 21px; font-weight: 700; color: #0f172a; margin: 38px 0 16px; padding-bottom: 10px; border-bottom: 2px solid #1d4ed8; line-height: 1.38;"`
