@@ -488,6 +488,7 @@ def cmd_sync_sitemaps(args: argparse.Namespace) -> None:
             (u.findtext("s:loc", "", ns) or "").strip()
             for u in root_xml.findall("s:url", ns)
             if "/entry/" in (u.findtext("s:loc", "", ns) or "")
+            and "/m/entry/" not in (u.findtext("s:loc", "", ns) or "")
         ]
         if not entry_urls:
             continue
@@ -495,7 +496,7 @@ def cmd_sync_sitemaps(args: argparse.Namespace) -> None:
         url_tokens = [(u, _tokenize_for_match(u.split("/entry/", 1)[1])) for u in entry_urls]
         bid = b["id"]
         for item in posts:
-            item_blog = item.get("blog") or ("global-policy" if item.get("lang") == "en" else "smartinfo-desk")
+            item_blog = normalize_blog_id(item.get("blog"), item.get("lang"))
             if item_blog != bid or item.get("status") == "skipped":
                 continue
             if item.get("published_url"):
