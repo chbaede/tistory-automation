@@ -1624,6 +1624,7 @@ code {
   border-radius: var(--radius-sm);
   padding: 13px 14px;
   background: var(--bg-surface);
+  min-width: 0;
 }
 
 .chart-card-head {
@@ -1671,7 +1672,98 @@ code {
 .chart-svg-wrap svg {
   width: 100%;
   height: auto;
+  max-height: 230px;
   display: block;
+}
+
+.chart-grid-line {
+  stroke: var(--border);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.chart-grid-line.base {
+  stroke-dasharray: none;
+  stroke-width: 1.2;
+}
+
+.chart-track {
+  fill: currentColor;
+  opacity: 0.045;
+}
+
+.chart-hit-bg {
+  fill: transparent;
+  transition: fill 0.12s ease;
+}
+
+.chart-bar-g {
+  cursor: pointer;
+  outline: none;
+}
+
+.chart-bar-g:hover .chart-hit-bg,
+.chart-bar-g:focus .chart-hit-bg {
+  fill: rgba(37, 99, 235, 0.09);
+}
+
+[data-theme="dark"] .chart-bar-g:hover .chart-hit-bg,
+[data-theme="dark"] .chart-bar-g:focus .chart-hit-bg {
+  fill: rgba(96, 165, 250, 0.14);
+}
+
+.chart-axis-text {
+  font-size: 10px;
+  font-weight: 500;
+  fill: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-axis-text.strong {
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--ink-secondary);
+}
+
+.chart-axis-text.sub {
+  font-size: 9px;
+  fill: var(--ink-muted);
+}
+
+.chart-val-text {
+  font-size: 10px;
+  font-weight: 700;
+  fill: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-readout {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chart-readout.active {
+  color: var(--ink-primary);
+  font-weight: 600;
+  border-color: var(--accent-primary);
+}
+
+@media (max-width: 640px) {
+  .chart-svg-wrap svg {
+    min-width: 460px;
+  }
+  .chart-readout {
+    white-space: normal;
+  }
 }
 
 /* 4. 티스토리 발행 URL 메모 & 관련 글 내부링크 박스 */

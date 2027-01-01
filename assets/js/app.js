@@ -2370,39 +2370,59 @@ function renderRunsAnalytics(publishRuns) {
   `;
 
   // 1) 14일 일별 생성 편수 스택 막대 SVG
-  const w1 = 440;
-  const h1 = 150;
-  const padB = 24;
-  const padT = 18;
-  const plotH1 = h1 - padB - padT;
-  const maxDay = Math.max(4, ...days.map((d) => d.ko + d.en + d.mb));
-  const barW1 = 20;
-  const step1 = (w1 - 16) / days.length;
+  const w1 = 640;
+  const h1 = 215;
+  const padL1 = 42;
+  const padR1 = 16;
+  const padT1 = 24;
+  const padB1 = 30;
+  const plotW1 = w1 - padL1 - padR1;
+  const plotH1 = h1 - padB1 - padT1;
+  const rawMaxDay = Math.max(4, ...days.map((d) => d.ko + d.en + d.mb));
+  const maxDay = Math.ceil(rawMaxDay / 2) * 2;
+  const step1 = plotW1 / days.length;
+  const barW1 = Math.min(28, Math.max(12, step1 - 10));
+  const grid1 = [0, maxDay / 2, maxDay]
+    .map((gv) => {
+      const gy = padT1 + plotH1 - (gv / maxDay) * plotH1;
+      return `
+        <line x1="${padL1}" y1="${gy.toFixed(1)}" x2="${w1 - padR1}" y2="${gy.toFixed(1)}" class="chart-grid-line ${gv === 0 ? "base" : ""}" />
+        <text x="${padL1 - 7}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end" class="chart-axis-text">${gv}편</text>
+      `;
+    })
+    .join("");
   const bars1 = days
     .map((d, i) => {
-      const x = 8 + i * step1 + (step1 - barW1) / 2;
+      const cx = padL1 + i * step1 + step1 / 2;
+      const x = cx - barW1 / 2;
       const tot = d.ko + d.en + d.mb;
       const hEn = (d.en / maxDay) * plotH1;
       const hMb = (d.mb / maxDay) * plotH1;
       const hKo = (d.ko / maxDay) * plotH1;
-      const yEn = padT + plotH1 - hEn;
+      const yEn = padT1 + plotH1 - hEn;
       const yMb = yEn - hMb;
       const yKo = yMb - hKo;
-      const showLbl = i % 2 === 1 || i === days.length - 1;
+      const showLbl = i === 0 || i === days.length - 1 || (i % 2 === 0 && days.length - 1 - i >= 2);
+      const tip = `${d.key} · 총 ${tot}편 (SmartInfo ${d.ko} · Mbition ${d.mb} · Global Policy ${d.en})`;
       return `
-        <g>
-          <title>${d.key}: SmartInfo ${d.ko}편 · Mbition ${d.mb}편 · Global Policy ${d.en}편 (총 ${tot}편)</title>
-          <rect x="${x.toFixed(1)}" y="${padT}" width="${barW1}" height="${plotH1}" rx="4" fill="currentColor" opacity="0.06" />
-          ${hEn > 0 ? `<rect x="${x.toFixed(1)}" y="${yEn.toFixed(1)}" width="${barW1}" height="${hEn.toFixed(1)}" rx="3" fill="#10b981" />` : ""}
-          ${hMb > 0 ? `<rect x="${x.toFixed(1)}" y="${yMb.toFixed(1)}" width="${barW1}" height="${hMb.toFixed(1)}" rx="3" fill="#8b5cf6" />` : ""}
-          ${hKo > 0 ? `<rect x="${x.toFixed(1)}" y="${yKo.toFixed(1)}" width="${barW1}" height="${hKo.toFixed(1)}" rx="3" fill="#2563eb" />` : ""}
-          ${tot > 0 ? `<text x="${(x + barW1 / 2).toFixed(1)}" y="${Math.max(11, yKo - 4).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">${tot}</text>` : ""}
-          ${showLbl ? `<text x="${(x + barW1 / 2).toFixed(1)}" y="${h1 - 6}" text-anchor="middle" font-size="9.5" fill="currentColor" opacity="0.6">${d.label}</text>` : ""}
+        <g class="chart-bar-g" tabindex="0" data-tip="${escapeHtml(tip)}">
+          <title>${escapeHtml(tip)}</title>
+          <rect x="${(cx - step1 / 2 + 1).toFixed(1)}" y="${padT1}" width="${Math.max(4, step1 - 2).toFixed(1)}" height="${plotH1}" rx="4" class="chart-hit-bg" />
+          <rect x="${x.toFixed(1)}" y="${padT1}" width="${barW1.toFixed(1)}" height="${plotH1}" rx="4" class="chart-track" />
+          ${hEn > 0 ? `<rect x="${x.toFixed(1)}" y="${yEn.toFixed(1)}" width="${barW1.toFixed(1)}" height="${hEn.toFixed(1)}" rx="3" fill="#10b981" />` : ""}
+          ${hMb > 0 ? `<rect x="${x.toFixed(1)}" y="${yMb.toFixed(1)}" width="${barW1.toFixed(1)}" height="${hMb.toFixed(1)}" rx="3" fill="#8b5cf6" />` : ""}
+          ${hKo > 0 ? `<rect x="${x.toFixed(1)}" y="${yKo.toFixed(1)}" width="${barW1.toFixed(1)}" height="${hKo.toFixed(1)}" rx="3" fill="#2563eb" />` : ""}
+          ${tot > 0 ? `<text x="${cx.toFixed(1)}" y="${Math.max(14, yKo - 5).toFixed(1)}" text-anchor="middle" class="chart-val-text">${tot}</text>` : ""}
+          ${showLbl ? `<text x="${cx.toFixed(1)}" y="${h1 - 9}" text-anchor="middle" class="chart-axis-text">${d.label.replace("-", "/")}</text>` : ""}
         </g>
       `;
     })
     .join("");
-  dailyEl.innerHTML = `<svg viewBox="0 0 ${w1} ${h1}" role="img" aria-label="최근 14일 일별 글 생성 편수">${bars1}</svg>`;
+  dailyEl.innerHTML = `
+    <svg viewBox="0 0 ${w1} ${h1}" role="img" aria-label="최근 14일 일별 글 생성 편수">${grid1}${bars1}</svg>
+    <div class="chart-readout">막대에 마우스를 올리거나 탭하면 일별 세부 편수가 표시됩니다.</div>
+  `;
+  bindChartHoverReadout(dailyEl);
 
   // 2) 최근 실행별 토큰 추이 SVG (오래된 순 -> 최신 순)
   const recentTok = tokenRuns.slice(0, 12).reverse();
@@ -2410,37 +2430,60 @@ function renderRunsAnalytics(publishRuns) {
     tokenEl.innerHTML = `<div class="empty-state" style="padding:26px;">토큰 기록이 쌓이면 추이가 표시됩니다.</div>`;
     return;
   }
-  const maxTok = Math.max(100000, ...recentTok.map((r) => Number(r.token_usage?.total_tokens || 0)));
-  const step2 = (w1 - 16) / recentTok.length;
-  const barW2 = Math.min(24, Math.max(12, step2 - 8));
+  const padL2 = 46;
+  const padB2 = 38;
+  const plotW2 = w1 - padL2 - padR1;
+  const plotH2 = h1 - padB2 - padT1;
+  const rawMaxTok = Math.max(100000, ...recentTok.map((r) => Number(r.token_usage?.total_tokens || 0)));
+  const maxTok = Math.ceil(rawMaxTok / 50000) * 50000;
+  const step2 = plotW2 / recentTok.length;
+  const barW2 = Math.min(30, Math.max(14, step2 - 12));
+  const grid2 = [0, maxTok / 2, maxTok]
+    .map((gv) => {
+      const gy = padT1 + plotH2 - (gv / maxTok) * plotH2;
+      const gLbl = gv === 0 ? "0" : `${Math.round(gv / 1000)}k`;
+      return `
+        <line x1="${padL2}" y1="${gy.toFixed(1)}" x2="${w1 - padR1}" y2="${gy.toFixed(1)}" class="chart-grid-line ${gv === 0 ? "base" : ""}" />
+        <text x="${padL2 - 7}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end" class="chart-axis-text">${gLbl}</text>
+      `;
+    })
+    .join("");
   const bars2 = recentTok
     .map((r, i) => {
-      const x = 8 + i * step2 + (step2 - barW2) / 2;
+      const cx = padL2 + i * step2 + step2 / 2;
+      const x = cx - barW2 / 2;
       const tot = Number(r.token_usage?.total_tokens || 0);
       const tTok = Number(r.topic_token_usage?.total_tokens || 0);
       const pTok = Number(r.post_token_usage?.total_tokens || 0);
       const splitOk = tTok > 0 || pTok > 0;
-      const hPost = ((splitOk ? pTok : tot) / maxTok) * plotH1;
-      const hTopic = ((splitOk ? tTok : 0) / maxTok) * plotH1;
-      const yPost = padT + plotH1 - hPost;
+      const hPost = ((splitOk ? pTok : tot) / maxTok) * plotH2;
+      const hTopic = ((splitOk ? tTok : 0) / maxTok) * plotH2;
+      const yPost = padT1 + plotH2 - hPost;
       const yTopic = yPost - hTopic;
       const kLbl = `${Math.round(tot / 1000)}k`;
-      const shortDate = String(r.finished_at || r.started_at || "").slice(5, 10);
+      const shortDate = String(r.finished_at || r.started_at || "").slice(5, 10).replace("-", "/");
       const bMeta = getBlogMeta(r.blog || "smartinfo-desk");
       const blogShort = bMeta.id === "mbition" ? "MB" : bMeta.lang === "en" ? "GP" : "SI";
+      const tip = `${shortDate} (${bMeta.title}) · 총 ${tot.toLocaleString("ko-KR")} 토큰${splitOk ? ` (발굴 ${tTok.toLocaleString("ko-KR")} · 작성 ${pTok.toLocaleString("ko-KR")})` : ""}`;
       return `
-        <g>
-          <title>${shortDate} (${blogShort}): 총 ${tot.toLocaleString("ko-KR")} 토큰${splitOk ? ` (발굴 ${tTok.toLocaleString("ko-KR")} · 작성 ${pTok.toLocaleString("ko-KR")})` : ""}</title>
-          <rect x="${x.toFixed(1)}" y="${padT}" width="${barW2}" height="${plotH1}" rx="4" fill="currentColor" opacity="0.06" />
-          ${hPost > 0 ? `<rect x="${x.toFixed(1)}" y="${yPost.toFixed(1)}" width="${barW2}" height="${hPost.toFixed(1)}" rx="3" fill="#3b82f6" />` : ""}
-          ${hTopic > 0 ? `<rect x="${x.toFixed(1)}" y="${yTopic.toFixed(1)}" width="${barW2}" height="${hTopic.toFixed(1)}" rx="3" fill="#f59e0b" />` : ""}
-          <text x="${(x + barW2 / 2).toFixed(1)}" y="${Math.max(11, yTopic - 4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="currentColor">${kLbl}</text>
-          <text x="${(x + barW2 / 2).toFixed(1)}" y="${h1 - 6}" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.6">${blogShort}</text>
+        <g class="chart-bar-g" tabindex="0" data-tip="${escapeHtml(tip)}">
+          <title>${escapeHtml(tip)}</title>
+          <rect x="${(cx - step2 / 2 + 1).toFixed(1)}" y="${padT1}" width="${Math.max(4, step2 - 2).toFixed(1)}" height="${plotH2}" rx="4" class="chart-hit-bg" />
+          <rect x="${x.toFixed(1)}" y="${padT1}" width="${barW2.toFixed(1)}" height="${plotH2}" rx="4" class="chart-track" />
+          ${hPost > 0 ? `<rect x="${x.toFixed(1)}" y="${yPost.toFixed(1)}" width="${barW2.toFixed(1)}" height="${hPost.toFixed(1)}" rx="3" fill="#3b82f6" />` : ""}
+          ${hTopic > 0 ? `<rect x="${x.toFixed(1)}" y="${yTopic.toFixed(1)}" width="${barW2.toFixed(1)}" height="${hTopic.toFixed(1)}" rx="3" fill="#f59e0b" />` : ""}
+          <text x="${cx.toFixed(1)}" y="${Math.max(14, yTopic - 5).toFixed(1)}" text-anchor="middle" class="chart-val-text">${kLbl}</text>
+          <text x="${cx.toFixed(1)}" y="${h1 - 20}" text-anchor="middle" class="chart-axis-text strong">${blogShort}</text>
+          <text x="${cx.toFixed(1)}" y="${h1 - 7}" text-anchor="middle" class="chart-axis-text sub">${shortDate}</text>
         </g>
       `;
     })
     .join("");
-  tokenEl.innerHTML = `<svg viewBox="0 0 ${w1} ${h1}" role="img" aria-label="최근 실행별 토큰 사용량 추이">${bars2}</svg>`;
+  tokenEl.innerHTML = `
+    <svg viewBox="0 0 ${w1} ${h1}" role="img" aria-label="최근 실행별 토큰 사용량 추이">${grid2}${bars2}</svg>
+    <div class="chart-readout">막대에 마우스를 올리거나 탭하면 실행별 발굴·작성 토큰이 표시됩니다.</div>
+  `;
+  bindChartHoverReadout(tokenEl);
 }
 
 function getRunMonthBerlin(run) {
@@ -2706,40 +2749,121 @@ async function renderSettingsView() {
 // ============================================================================
 // 수익 · 트래픽 · SEO 통합 분석 (설정된 소스만 표시)
 // ============================================================================
-function renderSimpleBarSvg(rows, valueKey, color, labelFormatter, titleFormatter) {
+function bindChartHoverReadout(container) {
+  if (!container) return;
+  const readout = container.querySelector(".chart-readout");
+  if (!readout) return;
+  const defaultTxt = readout.textContent;
+  container.querySelectorAll(".chart-bar-g").forEach((g) => {
+    const show = () => {
+      const tip = g.getAttribute("data-tip");
+      if (tip) {
+        readout.textContent = tip;
+        readout.classList.add("active");
+      }
+    };
+    g.addEventListener("mouseenter", show);
+    g.addEventListener("focus", show);
+    g.addEventListener("click", show);
+  });
+  container.addEventListener("mouseleave", () => {
+    readout.textContent = defaultTxt;
+    readout.classList.remove("active");
+  });
+}
+
+function niceAxisMax(rawMax, isCurrency = false) {
+  if (!rawMax || rawMax <= 0) return isCurrency ? 0.1 : 4;
+  if (isCurrency) {
+    const step = rawMax <= 0.1 ? 0.02 : rawMax <= 0.5 ? 0.05 : rawMax <= 2 ? 0.2 : rawMax <= 10 ? 1 : 5;
+    return Math.ceil(rawMax / step) * step;
+  }
+  const exp = Math.pow(10, Math.floor(Math.log10(rawMax)));
+  const norm = rawMax / exp;
+  const mult = norm <= 1.2 ? 1.2 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10;
+  return Math.max(2, Math.ceil((mult * exp) / 2) * 2);
+}
+
+function formatMoneyCompact(v) {
+  const n = Number(v || 0);
+  if (n === 0) return "0";
+  if (n < 10) return n.toFixed(2);
+  return n.toFixed(1);
+}
+
+function renderSimpleBarSvg(rows, valueKey, color, labelFormatter, titleFormatter, opts = {}) {
   if (!rows || !rows.length) {
     return `<div class="empty-state" style="padding:26px;">표시할 일별 데이터가 없습니다.</div>`;
   }
-  const w = 440;
-  const h = 150;
-  const padB = 24;
-  const padT = 18;
+  const isCurrency = Boolean(opts.isCurrency);
+  const yAxisFmt = opts.yAxisFormatter || labelFormatter;
+  const w = 640;
+  const h = 215;
+  const padL = isCurrency ? 50 : 44;
+  const padR = 18;
+  const padT = 24;
+  const padB = 30;
+  const plotW = w - padL - padR;
   const plotH = h - padB - padT;
+
   const vals = rows.map((r) => Number(r[valueKey] || 0));
-  const maxVal = Math.max(0.01, ...vals);
-  const step = (w - 16) / rows.length;
-  const barW = Math.min(22, Math.max(6, step - 4));
-  const lblEvery = rows.length > 16 ? 5 : rows.length > 10 ? 3 : 2;
+  const rawMax = Math.max(0, ...vals);
+  const yMax = niceAxisMax(rawMax, isCurrency);
+  const peakIdx = rawMax > 0 ? vals.indexOf(rawMax) : -1;
+
+  const step = plotW / rows.length;
+  const barW = Math.min(28, Math.max(6, step - (rows.length > 20 ? 5 : 10)));
+  const lblEvery = rows.length > 22 ? 6 : rows.length > 14 ? 4 : rows.length > 9 ? 2 : 1;
+
+  const gridLines = [0, yMax / 2, yMax]
+    .map((gv) => {
+      const gy = padT + plotH - (gv / yMax) * plotH;
+      const gTxt = gv === 0 ? "0" : yAxisFmt(gv);
+      return `
+        <line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" class="chart-grid-line ${gv === 0 ? "base" : ""}" />
+        <text x="${padL - 7}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end" class="chart-axis-text">${escapeHtml(gTxt)}</text>
+      `;
+    })
+    .join("");
+
+  // X축 날짜 라벨 겹침 방지 계산
+  const shownTicks = new Set();
+  for (let i = 0; i < rows.length; i += lblEvery) {
+    if (rows.length - 1 - i >= Math.max(2, Math.ceil(lblEvery * 0.6))) {
+      shownTicks.add(i);
+    }
+  }
+  shownTicks.add(rows.length - 1);
+
   const bars = rows
     .map((r, i) => {
       const v = Number(r[valueKey] || 0);
-      const x = 8 + i * step + (step - barW) / 2;
-      const bh = (v / maxVal) * plotH;
+      const cx = padL + i * step + step / 2;
+      const x = cx - barW / 2;
+      const rawBh = (v / yMax) * plotH;
+      const bh = v > 0 ? Math.max(4, rawBh) : 0;
       const y = padT + plotH - bh;
-      const showLbl = i % lblEvery === 0 || i === rows.length - 1;
-      const dLbl = String(r.date || "").slice(5);
+      const dLbl = String(r.date || "").slice(5).replace("-", "/");
+      const showVal = v > 0 && (rows.length <= 14 || i === peakIdx);
+      const tip = titleFormatter(r);
       return `
-        <g>
-          <title>${escapeHtml(titleFormatter(r))}</title>
-          <rect x="${x.toFixed(1)}" y="${padT}" width="${barW.toFixed(1)}" height="${plotH}" rx="3" fill="currentColor" opacity="0.06" />
+        <g class="chart-bar-g" tabindex="0" data-tip="${escapeHtml(tip)}">
+          <title>${escapeHtml(tip)}</title>
+          <rect x="${(cx - step / 2 + 0.5).toFixed(1)}" y="${padT}" width="${Math.max(4, step - 1).toFixed(1)}" height="${plotH}" rx="3" class="chart-hit-bg" />
+          <rect x="${x.toFixed(1)}" y="${padT}" width="${barW.toFixed(1)}" height="${plotH}" rx="3" class="chart-track" />
           ${bh > 0 ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${color}" />` : ""}
-          ${rows.length <= 14 && v > 0 ? `<text x="${(x + barW / 2).toFixed(1)}" y="${Math.max(11, y - 4).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor">${escapeHtml(labelFormatter(v))}</text>` : ""}
-          ${showLbl ? `<text x="${(x + barW / 2).toFixed(1)}" y="${h - 6}" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.6">${escapeHtml(dLbl)}</text>` : ""}
+          ${showVal ? `<text x="${cx.toFixed(1)}" y="${Math.max(14, y - 5).toFixed(1)}" text-anchor="middle" class="chart-val-text">${escapeHtml(labelFormatter(v))}</text>` : ""}
+          ${shownTicks.has(i) ? `<text x="${cx.toFixed(1)}" y="${h - 9}" text-anchor="middle" class="chart-axis-text">${escapeHtml(dLbl)}</text>` : ""}
         </g>
       `;
     })
     .join("");
-  return `<svg viewBox="0 0 ${w} ${h}" role="img">${bars}</svg>`;
+
+  const latestTip = rows.length ? titleFormatter(rows[rows.length - 1]) : "";
+  return `
+    <svg viewBox="0 0 ${w} ${h}" role="img">${gridLines}${bars}</svg>
+    <div class="chart-readout">최근: ${escapeHtml(latestTip)} · (막대 호버/탭 시 일별 상세 표시)</div>
+  `;
 }
 
 function formatDurationSec(sec) {
@@ -2839,13 +2963,17 @@ function renderAnalyticsView() {
       <div class="analytics-kpi"><span>광고 클릭 · CTR</span><strong>${clks.toLocaleString("ko-KR")}회</strong><small>CTR ${ctr.toFixed(2)}% · 노출 ${imps.toLocaleString("ko-KR")}</small></div>
       <div class="analytics-kpi"><span>클릭당 단가 (CPC)</span><strong>${cpc.toFixed(3)} ${escapeHtml(cur)}</strong><small>${selBlog === "all" ? "전체 도메인 합산" : escapeHtml(getBlogMeta(selBlog).title)}</small></div>
     `;
-    document.getElementById("chart-adsense-daily").innerHTML = renderSimpleBarSvg(
+    const adChartEl = document.getElementById("chart-adsense-daily");
+    const curSym = cur === "USD" ? "$" : cur === "EUR" ? "€" : "";
+    adChartEl.innerHTML = renderSimpleBarSvg(
       rows,
       "earnings",
       "#10b981",
-      (v) => v.toFixed(1),
-      (r) => `${r.date}: ${Number(r.earnings || 0).toFixed(2)} ${cur} (PV ${r.page_views}, 클릭 ${r.clicks}, RPM ${r.rpm})`
+      (v) => `${curSym}${formatMoneyCompact(v)}`,
+      (r) => `${r.date} · ${curSym}${Number(r.earnings || 0).toFixed(2)} ${cur} (PV ${r.page_views} · 클릭 ${r.clicks} · RPM ${curSym}${Number(r.rpm || 0).toFixed(2)})`,
+      { isCurrency: true }
     );
+    bindChartHoverReadout(adChartEl);
 
     const tbody = document.getElementById("adsense-blog-tbody");
     const blogRows = getBlogs()
@@ -2893,13 +3021,15 @@ function renderAnalyticsView() {
       <div class="analytics-kpi"><span>평균 체류시간</span><strong>${formatDurationSec(avgDur)}</strong><small>참여율 ${engRate.toFixed(1)}%</small></div>
       <div class="analytics-kpi"><span>연동 블로그</span><strong>${Object.keys(ga.by_blog || {}).length}개</strong><small>미연동 블로그 자동 제외</small></div>
     `;
-    document.getElementById("chart-ga4-daily").innerHTML = renderSimpleBarSvg(
+    const gaChartEl = document.getElementById("chart-ga4-daily");
+    gaChartEl.innerHTML = renderSimpleBarSvg(
       rows,
       "users",
       "#2563eb",
       (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v))),
-      (r) => `${r.date}: 방문자 ${r.users}명 · 세션 ${r.sessions} · PV ${r.page_views}`
+      (r) => `${r.date} · 순방문자 ${r.users}명 · 세션 ${r.sessions} · PV ${r.page_views}`
     );
+    bindChartHoverReadout(gaChartEl);
 
     const channels = selBlog === "all" ? ga.channels || [] : ga.by_blog?.[selBlog]?.channels || [];
     const chTotal = channels.reduce((s, c) => s + Number(c.sessions || 0), 0);
@@ -2954,13 +3084,15 @@ function renderAnalyticsView() {
       <div class="analytics-kpi"><span>평균 클릭률 (CTR)</span><strong>${ctr.toFixed(2)}%</strong><small>제목·메타 설명 매력도</small></div>
       <div class="analytics-kpi"><span>평균 게재순위</span><strong>${avgPos > 0 ? `${avgPos.toFixed(1)}위` : "-"}</strong><small>낮을수록 상위 노출</small></div>
     `;
-    document.getElementById("chart-gsc-daily").innerHTML = renderSimpleBarSvg(
+    const gscChartEl = document.getElementById("chart-gsc-daily");
+    gscChartEl.innerHTML = renderSimpleBarSvg(
       rows,
       "clicks",
       "#8b5cf6",
       (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v))),
-      (r) => `${r.date}: 클릭 ${r.clicks} · 노출 ${r.impressions} · CTR ${r.ctr}% · 평균 ${r.position}위`
+      (r) => `${r.date} · 클릭 ${r.clicks}회 · 노출 ${r.impressions}회 · CTR ${r.ctr}% · 평균 ${r.position}위`
     );
+    bindChartHoverReadout(gscChartEl);
 
     const opps = selBlog === "all" ? gsc.opportunities || [] : gsc.by_blog?.[selBlog]?.opportunities || [];
     document.getElementById("gsc-opps-tbody").innerHTML = opps.length
