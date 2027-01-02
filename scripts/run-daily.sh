@@ -82,7 +82,7 @@ if [[ -f "data/vault.json" ]]; then
     log "오류: data/vault.json이 존재하지만 DASHBOARD_PASSWORD 환경변수가 설정되지 않았습니다."
     exit 1
   fi
-  python3 scripts/vault.py decrypt-all
+  python3 scripts/vault.py decrypt-active
 fi
 
 # config/settings.json에서 해당 블로그 설정 및 단계별 모델 동적 로드

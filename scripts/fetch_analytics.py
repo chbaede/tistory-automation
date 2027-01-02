@@ -23,6 +23,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT_DIR / "config" / "settings.json"
 DATA_DIR = ROOT_DIR / "data"
 INDEX_PATH = DATA_DIR / "posts-index.json"
+POSTS_MANIFEST_PATH = DATA_DIR / "posts-manifest.json"
 ANALYTICS_PATH = DATA_DIR / "analytics.json"
 
 KST = dt.timezone(dt.timedelta(hours=9))
@@ -725,15 +726,20 @@ def build_insights(
     insights: list[dict[str, Any]] = []
     blog_titles = {b["id"]: b.get("title", b["id"]) for b in blogs}
 
-    # DB 발행 편수 집계 (글 1편당 효율 계산용)
-    index_data = load_json(INDEX_PATH, {"posts": []})
+    # DB 발행 편수 집계 (월별 매니페스트 우선, 레거시 posts-index.json 폴백)
     pub_counts: dict[str, int] = {}
-    for p in index_data.get("posts", []):
-        if p.get("status") == "skipped":
-            continue
-        raw_b = p.get("blog") or ("global-policy" if p.get("lang") == "en" else "smartinfo-desk")
-        bid = {"ko": "smartinfo-desk", "en": "global-policy"}.get(raw_b, raw_b)
-        pub_counts[bid] = pub_counts.get(bid, 0) + 1
+    manifest = load_json(POSTS_MANIFEST_PATH, None)
+    if isinstance(manifest, dict) and isinstance(manifest.get("by_blog"), dict):
+        for bid, cnt in manifest["by_blog"].items():
+            pub_counts[bid] = int(cnt)
+    else:
+        index_data = load_json(INDEX_PATH, {"posts": []})
+        for p in index_data.get("posts", []):
+            if p.get("status") == "skipped":
+                continue
+            raw_b = p.get("blog") or ("global-policy" if p.get("lang") == "en" else "smartinfo-desk")
+            bid = {"ko": "smartinfo-desk", "en": "global-policy"}.get(raw_b, raw_b)
+            pub_counts[bid] = pub_counts.get(bid, 0) + 1
 
     # A. AdSense 수익 분석
     if adsense.get("configured") and adsense.get("status") == "ok":

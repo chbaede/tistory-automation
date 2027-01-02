@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import datetime as dt
 import hashlib
 import hmac
 import json
@@ -114,15 +115,75 @@ def decrypt_json_obj(envelope: dict[str, Any], password: str) -> Any:
     return json.loads(proc.stdout.decode("utf-8"))
 
 
+def _data_subdirs_files() -> list[Path]:
+    files: list[Path] = []
+    for sub in ("months", "runs"):
+        d = DATA_DIR / sub
+        if d.exists():
+            files.extend(sorted(d.glob("*.json")))
+    posts_dir = DATA_DIR / "posts"
+    if posts_dir.exists():
+        files.extend(sorted(posts_dir.rglob("*.json")))
+    return files
+
+
 def target_data_files() -> list[Path]:
     files: list[Path] = []
-    for name in ("posts-index.json", "runs.json", "topics-history.json", "usage.json", "analytics.json"):
+    for name in (
+        "posts-manifest.json",
+        "runs-manifest.json",
+        "posts-index.json",
+        "runs.json",
+        "topics-history.json",
+        "usage.json",
+        "analytics.json",
+    ):
         p = DATA_DIR / name
         if p.exists():
             files.append(p)
-    posts_dir = DATA_DIR / "posts"
-    if posts_dir.exists():
-        files.extend(sorted(posts_dir.glob("*.json")))
+    files.extend(_data_subdirs_files())
+    return files
+
+
+def active_data_files(months_back: int = 2) -> list[Path]:
+    """일일 Cron/통계 갱신에 필요한 활성 메타데이터 + 최근 월별 샤드만 선별합니다.
+    과거 개별 글 파일(data/posts/**/*.json)과 오래된 월별 샤드는 복호화하지 않아
+    매일 커밋되는 파일 수를 최소화합니다.
+    """
+    files: list[Path] = []
+    for name in (
+        "posts-manifest.json",
+        "runs-manifest.json",
+        "posts-index.json",
+        "runs.json",
+        "topics-history.json",
+        "usage.json",
+        "analytics.json",
+    ):
+        p = DATA_DIR / name
+        if p.exists():
+            files.append(p)
+
+    now = dt.datetime.now(dt.timezone.utc)
+    recent_ym = {now.strftime("%Y-%m")}
+    prev_month_day = now.replace(day=1) - dt.timedelta(days=1)
+    recent_ym.add(prev_month_day.strftime("%Y-%m"))
+
+    for sub in ("months", "runs"):
+        d = DATA_DIR / sub
+        if not d.exists():
+            continue
+        all_shards = sorted(d.glob("*.json"), key=lambda p: p.name, reverse=True)
+        picked: list[Path] = []
+        seen: set[Path] = set()
+        for p in all_shards[: max(1, months_back)]:
+            picked.append(p)
+            seen.add(p)
+        for p in all_shards:
+            if p.stem in recent_ym and p not in seen:
+                picked.append(p)
+                seen.add(p)
+        files.extend(sorted(picked))
     return files
 
 
@@ -138,9 +199,22 @@ def cmd_encrypt_all(args: argparse.Namespace) -> None:
     pw = get_password(args.password)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 검증용 vault.json 생성
-    marker = encrypt_json_obj({"ok": True, "app": "smartinfo-desk"}, pw)
-    VAULT_MARKER.write_text(json.dumps(marker, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # 검증용 vault.json: 이미 동일 비밀번호로 유효하면 불필요한 Git diff 방지를 위해 유지
+    marker_updated = False
+    need_marker = True
+    if VAULT_MARKER.exists():
+        try:
+            existing_marker = json.loads(VAULT_MARKER.read_text(encoding="utf-8"))
+            dec_marker = decrypt_json_obj(existing_marker, pw)
+            if isinstance(dec_marker, dict) and dec_marker.get("ok") is True:
+                need_marker = False
+        except Exception:
+            need_marker = True
+
+    if need_marker:
+        marker = encrypt_json_obj({"ok": True, "app": "smartinfo-desk"}, pw)
+        VAULT_MARKER.write_text(json.dumps(marker, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        marker_updated = True
 
     count = 0
     for path in target_data_files():
@@ -151,7 +225,8 @@ def cmd_encrypt_all(args: argparse.Namespace) -> None:
         path.write_text(json.dumps(enc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         count += 1
 
-    print(f"✓ 암호화 완료: {count}개 데이터 파일 + data/vault.json")
+    suffix = " + data/vault.json" if marker_updated else ""
+    print(f"✓ 암호화 완료: {count}개 데이터 파일{suffix}")
 
 
 def cmd_decrypt_all(args: argparse.Namespace) -> None:
@@ -165,6 +240,20 @@ def cmd_decrypt_all(args: argparse.Namespace) -> None:
         path.write_text(json.dumps(dec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         count += 1
     print(f"✓ 복호화 완료: {count}개 데이터 파일")
+
+
+def cmd_decrypt_active(args: argparse.Namespace) -> None:
+    pw = get_password(args.password)
+    months_back = int(getattr(args, "months", 2) or 2)
+    count = 0
+    for path in active_data_files(months_back=months_back):
+        obj = json.loads(path.read_text(encoding="utf-8"))
+        if not is_encrypted_envelope(obj):
+            continue
+        dec = decrypt_json_obj(obj, pw)
+        path.write_text(json.dumps(dec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        count += 1
+    print(f"✓ 활성 데이터 복호화 완료: {count}개 파일 (과거 개별 글 파일은 암호화 상태 유지)")
 
 
 def cmd_verify(args: argparse.Namespace) -> None:
@@ -187,10 +276,13 @@ def main() -> None:
     for name, fn in (
         ("encrypt-all", cmd_encrypt_all),
         ("decrypt-all", cmd_decrypt_all),
+        ("decrypt-active", cmd_decrypt_active),
         ("verify", cmd_verify),
     ):
         p = sub.add_parser(name)
         p.add_argument("--password", default=None)
+        if name == "decrypt-active":
+            p.add_argument("--months", type=int, default=2)
         p.set_defaults(func=fn)
 
     args = parser.parse_args()

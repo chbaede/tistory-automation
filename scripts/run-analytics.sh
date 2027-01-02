@@ -44,7 +44,7 @@ if [[ -f "data/vault.json" ]]; then
     log "오류: DASHBOARD_PASSWORD 환경변수가 설정되지 않았습니다."
     exit 1
   fi
-  python3 scripts/vault.py decrypt-all
+  python3 scripts/vault.py decrypt-active
 fi
 
 python3 scripts/fetch_analytics.py fetch

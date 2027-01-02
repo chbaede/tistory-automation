@@ -13,24 +13,31 @@ import html
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT_DIR / "config" / "settings.json"
 PROMPTS_DIR = ROOT_DIR / "prompts"
 DATA_DIR = ROOT_DIR / "data"
 POSTS_DIR = DATA_DIR / "posts"
+MONTHS_DIR = DATA_DIR / "months"
+POSTS_MANIFEST_PATH = DATA_DIR / "posts-manifest.json"
+RUNS_DIR = DATA_DIR / "runs"
+RUNS_MANIFEST_PATH = DATA_DIR / "runs-manifest.json"
 INDEX_PATH = DATA_DIR / "posts-index.json"
 RUNS_PATH = DATA_DIR / "runs.json"
 HISTORY_PATH = DATA_DIR / "topics-history.json"
 USAGE_PATH = DATA_DIR / "usage.json"
 
 KST = dt.timezone(dt.timedelta(hours=9))
+BERLIN_TZ = ZoneInfo("Europe/Berlin")
 
 AI_CLICHE_PHRASES = [
     "결론적으로",
@@ -106,6 +113,233 @@ def normalize_blog_id(blog_val: str | None, lang_val: str | None = None) -> str:
 
 def kst_now() -> dt.datetime:
     return dt.datetime.now(KST)
+
+
+def is_encrypted_obj(obj: Any) -> bool:
+    return (
+        isinstance(obj, dict)
+        and obj.get("v") == 1
+        and isinstance(obj.get("ct"), str)
+        and isinstance(obj.get("mac"), str)
+    )
+
+
+def month_of_date(date_str: str | None, fallback_iso: str | None = None) -> str:
+    for raw in (date_str, fallback_iso):
+        s = str(raw or "").strip()
+        if re.match(r"^\d{4}-\d{2}", s):
+            return s[:7]
+    return kst_now().strftime("%Y-%m")
+
+
+def month_of_run_berlin(run_entry: dict[str, Any]) -> str:
+    iso = str(run_entry.get("finished_at") or run_entry.get("started_at") or "").strip()
+    if iso:
+        try:
+            d = dt.datetime.fromisoformat(iso.replace("Z", "+00:00"))
+            if d.tzinfo is not None:
+                return d.astimezone(BERLIN_TZ).strftime("%Y-%m")
+            return d.strftime("%Y-%m")
+        except Exception:
+            if re.match(r"^\d{4}-\d{2}", iso):
+                return iso[:7]
+    return dt.datetime.now(BERLIN_TZ).strftime("%Y-%m")
+
+
+def is_publish_run(run_entry: dict[str, Any]) -> bool:
+    msg = str(run_entry.get("message") or "")
+    if "푸시 및 암호화 연동 테스트" in msg:
+        return False
+    return int(run_entry.get("generated_count") or 0) > 0 or run_entry.get("status") in ("failed", "partial")
+
+
+def find_post_file(post_id: str, date_str: str | None = None) -> Path | None:
+    ym = month_of_date(date_str, post_id) if (date_str or re.match(r"^\d{4}-\d{2}", post_id)) else None
+    if ym:
+        cand = POSTS_DIR / ym / f"{post_id}.json"
+        if cand.exists():
+            return cand
+    legacy = POSTS_DIR / f"{post_id}.json"
+    if legacy.exists():
+        return legacy
+    if POSTS_DIR.exists():
+        for p in POSTS_DIR.rglob(f"{post_id}.json"):
+            return p
+    return None
+
+
+def summarize_month_posts(ym: str, posts: list[dict[str, Any]]) -> dict[str, Any]:
+    published = 0
+    pending = 0
+    skipped = 0
+    by_blog: dict[str, int] = {}
+    for p in posts:
+        st = p.get("status") or "pending"
+        if st == "published":
+            published += 1
+        elif st == "skipped":
+            skipped += 1
+        else:
+            pending += 1
+        bid = normalize_blog_id(p.get("blog"), p.get("lang"))
+        by_blog[bid] = by_blog.get(bid, 0) + 1
+    return {
+        "month": ym,
+        "file": f"data/months/{ym}.json",
+        "count": len(posts),
+        "published": published,
+        "pending": pending,
+        "skipped": skipped,
+        "by_blog": by_blog,
+    }
+
+
+def load_decrypted_month_posts() -> list[dict[str, Any]]:
+    posts: list[dict[str, Any]] = []
+    if MONTHS_DIR.exists():
+        for shard in sorted(MONTHS_DIR.glob("*.json"), key=lambda p: p.name, reverse=True):
+            obj = load_json(shard, None)
+            if isinstance(obj, dict) and not is_encrypted_obj(obj):
+                posts.extend(obj.get("posts", []))
+        return posts
+    if INDEX_PATH.exists():
+        idx = load_json(INDEX_PATH, {})
+        if isinstance(idx, dict) and not is_encrypted_obj(idx):
+            return idx.get("posts", [])
+    return posts
+
+
+def save_month_posts_and_manifest(
+    month_updates: dict[str, list[dict[str, Any]]],
+    now_iso: str,
+) -> dict[str, Any]:
+    MONTHS_DIR.mkdir(parents=True, exist_ok=True)
+    for ym, posts in month_updates.items():
+        posts_sorted = sorted(
+            posts,
+            key=lambda x: (x.get("date", ""), x.get("created_at", "")),
+            reverse=True,
+        )
+        save_json(
+            MONTHS_DIR / f"{ym}.json",
+            {
+                "month": ym,
+                "updated_at": now_iso,
+                "total_posts": len(posts_sorted),
+                "posts": posts_sorted,
+            },
+        )
+
+    prev_manifest = load_json(POSTS_MANIFEST_PATH, {})
+    if is_encrypted_obj(prev_manifest):
+        prev_manifest = {}
+    prev_by_month = {
+        m.get("month"): m
+        for m in prev_manifest.get("months", [])
+        if isinstance(m, dict) and m.get("month")
+    }
+
+    months_meta: list[dict[str, Any]] = []
+    for shard in sorted(MONTHS_DIR.glob("*.json"), key=lambda p: p.name, reverse=True):
+        ym = shard.stem
+        if ym in month_updates:
+            months_meta.append(summarize_month_posts(ym, month_updates[ym]))
+        else:
+            obj = load_json(shard, None)
+            if isinstance(obj, dict) and not is_encrypted_obj(obj):
+                months_meta.append(summarize_month_posts(ym, obj.get("posts", [])))
+            elif ym in prev_by_month:
+                months_meta.append(prev_by_month[ym])
+
+    total_posts = sum(int(m.get("count", 0)) for m in months_meta)
+    status_counts = {
+        "published": sum(int(m.get("published", 0)) for m in months_meta),
+        "pending": sum(int(m.get("pending", 0)) for m in months_meta),
+        "skipped": sum(int(m.get("skipped", 0)) for m in months_meta),
+    }
+    by_blog: dict[str, int] = {}
+    for m in months_meta:
+        for bid, cnt in (m.get("by_blog") or {}).items():
+            by_blog[bid] = by_blog.get(bid, 0) + int(cnt)
+
+    manifest = {
+        "schema_version": 2,
+        "updated_at": now_iso,
+        "total_posts": total_posts,
+        "status_counts": status_counts,
+        "by_blog": by_blog,
+        "months": months_meta,
+    }
+    save_json(POSTS_MANIFEST_PATH, manifest)
+    return manifest
+
+
+def save_month_runs_and_manifest(
+    month_updates: dict[str, list[dict[str, Any]]],
+    now_iso: str,
+) -> dict[str, Any]:
+    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    for ym, runs in month_updates.items():
+        runs_sorted = sorted(
+            runs,
+            key=lambda r: str(r.get("finished_at") or r.get("started_at") or ""),
+            reverse=True,
+        )
+        save_json(
+            RUNS_DIR / f"{ym}.json",
+            {
+                "month": ym,
+                "updated_at": now_iso,
+                "runs": runs_sorted,
+            },
+        )
+
+    prev_manifest = load_json(RUNS_MANIFEST_PATH, {})
+    if is_encrypted_obj(prev_manifest):
+        prev_manifest = {}
+    prev_by_month = {
+        m.get("month"): m
+        for m in prev_manifest.get("months", [])
+        if isinstance(m, dict) and m.get("month")
+    }
+
+    months_meta: list[dict[str, Any]] = []
+    for shard in sorted(RUNS_DIR.glob("*.json"), key=lambda p: p.name, reverse=True):
+        ym = shard.stem
+        if ym in month_updates:
+            runs_list = month_updates[ym]
+            months_meta.append(
+                {
+                    "month": ym,
+                    "file": f"data/runs/{ym}.json",
+                    "count": len(runs_list),
+                    "publish_count": sum(1 for r in runs_list if is_publish_run(r)),
+                }
+            )
+        else:
+            obj = load_json(shard, None)
+            if isinstance(obj, dict) and not is_encrypted_obj(obj):
+                runs_list = obj.get("runs", [])
+                months_meta.append(
+                    {
+                        "month": ym,
+                        "file": f"data/runs/{ym}.json",
+                        "count": len(runs_list),
+                        "publish_count": sum(1 for r in runs_list if is_publish_run(r)),
+                    }
+                )
+            elif ym in prev_by_month:
+                months_meta.append(prev_by_month[ym])
+
+    manifest = {
+        "schema_version": 2,
+        "updated_at": now_iso,
+        "total_runs": sum(int(m.get("count", 0)) for m in months_meta),
+        "total_publish_runs": sum(int(m.get("publish_count", m.get("count", 0))) for m in months_meta),
+        "months": months_meta,
+    }
+    save_json(RUNS_MANIFEST_PATH, manifest)
+    return manifest
 
 
 def build_display_ad_html(settings: dict[str, Any], include_loader: bool) -> str:
@@ -401,8 +635,7 @@ def _tokenize_for_match(text: str) -> set[str]:
 
 def select_related_published_posts(blog_id: str, topic: dict[str, Any], limit: int = 8) -> str:
     """같은 블로그의 실제 발행된 글(published_url 보유) 중 현재 주제와 관련도 높은 후보 목록을 생성."""
-    index_data = load_json(INDEX_PATH, {"posts": []})
-    posts = index_data.get("posts", [])
+    posts = load_decrypted_month_posts()
     if not posts:
         return "(없음)"
 
@@ -458,16 +691,30 @@ def select_related_published_posts(blog_id: str, topic: dict[str, Any], limit: i
 
 
 def cmd_sync_sitemaps(args: argparse.Namespace) -> None:
-    """각 블로그의 sitemap.xml에서 신규 발행 URL을 자동 수집해 posts-index.json에 반영합니다."""
+    """각 블로그의 sitemap.xml에서 신규 발행 URL을 자동 수집해 월별 샤드(또는 레거시 인덱스)에 반영합니다."""
     settings = load_settings()
     blogs = settings.get("blogs", [])
-    index_data = load_json(INDEX_PATH, {"updated_at": "", "total_posts": 0, "posts": []})
-    posts = index_data.get("posts", [])
-    if not posts:
-        print(json.dumps({"updated": 0}))
-        return
+    use_monthly = MONTHS_DIR.exists() and any(MONTHS_DIR.glob("*.json"))
+
+    month_buckets: dict[str, list[dict[str, Any]]] = {}
+    legacy_index: dict[str, Any] = {}
+    if use_monthly:
+        for shard in sorted(MONTHS_DIR.glob("*.json"), key=lambda p: p.name, reverse=True):
+            obj = load_json(shard, None)
+            if isinstance(obj, dict) and not is_encrypted_obj(obj):
+                month_buckets[shard.stem] = obj.get("posts", [])
+        if not month_buckets:
+            print(json.dumps({"updated": 0}))
+            return
+    else:
+        legacy_index = load_json(INDEX_PATH, {"updated_at": "", "total_posts": 0, "posts": []})
+        if is_encrypted_obj(legacy_index) or not legacy_index.get("posts"):
+            print(json.dumps({"updated": 0}))
+            return
+        month_buckets["__legacy__"] = legacy_index.get("posts", [])
 
     updated_total = 0
+    dirty_months: set[str] = set()
     for b in blogs:
         base_url = str(b.get("url") or "").rstrip("/")
         if not base_url.startswith("http"):
@@ -495,39 +742,45 @@ def cmd_sync_sitemaps(args: argparse.Namespace) -> None:
 
         url_tokens = [(u, _tokenize_for_match(u.split("/entry/", 1)[1])) for u in entry_urls]
         bid = b["id"]
-        for item in posts:
-            item_blog = normalize_blog_id(item.get("blog"), item.get("lang"))
-            if item_blog != bid or item.get("status") == "skipped":
-                continue
-            if item.get("published_url"):
-                continue
-            t_tokens = _tokenize_for_match(item.get("title", ""))
-            best_url, best_score = "", 0.0
-            for u, ut in url_tokens:
-                if not ut or not t_tokens:
+        for ym, posts in month_buckets.items():
+            for item in posts:
+                item_blog = normalize_blog_id(item.get("blog"), item.get("lang"))
+                if item_blog != bid or item.get("status") == "skipped":
                     continue
-                inter = len(t_tokens & ut)
-                score = inter / max(1, min(len(t_tokens), len(ut)))
-                if score > best_score:
-                    best_score = score
-                    best_url = u
-            if best_url and best_score >= 0.6:
-                item["published_url"] = best_url
-                if item.get("status", "pending") == "pending":
-                    item["status"] = "published"
-                updated_total += 1
-                pfile = ROOT_DIR / str(item.get("data_file") or "")
-                if pfile.exists():
-                    pdata = load_json(pfile, {})
-                    if pdata:
-                        pdata["published_url"] = best_url
-                        if pdata.get("status", "pending") == "pending":
-                            pdata["status"] = "published"
-                        save_json(pfile, pdata)
+                if item.get("published_url"):
+                    continue
+                t_tokens = _tokenize_for_match(item.get("title", ""))
+                best_url, best_score = "", 0.0
+                for u, ut in url_tokens:
+                    if not ut or not t_tokens:
+                        continue
+                    inter = len(t_tokens & ut)
+                    score = inter / max(1, min(len(t_tokens), len(ut)))
+                    if score > best_score:
+                        best_score = score
+                        best_url = u
+                if best_url and best_score >= 0.6:
+                    item["published_url"] = best_url
+                    if item.get("status", "pending") == "pending":
+                        item["status"] = "published"
+                    updated_total += 1
+                    dirty_months.add(ym)
+                    pfile = ROOT_DIR / str(item.get("data_file") or "")
+                    if pfile.exists():
+                        pdata = load_json(pfile, {})
+                        if isinstance(pdata, dict) and pdata and not is_encrypted_obj(pdata):
+                            pdata["published_url"] = best_url
+                            if pdata.get("status", "pending") == "pending":
+                                pdata["status"] = "published"
+                            save_json(pfile, pdata)
 
     if updated_total > 0:
-        index_data["updated_at"] = kst_now().isoformat(timespec="seconds")
-        save_json(INDEX_PATH, index_data)
+        now_iso = kst_now().isoformat(timespec="seconds")
+        if use_monthly:
+            save_month_posts_and_manifest({ym: month_buckets[ym] for ym in dirty_months}, now_iso)
+        else:
+            legacy_index["updated_at"] = now_iso
+            save_json(INDEX_PATH, legacy_index)
     print(json.dumps({"updated": updated_total}, ensure_ascii=False))
 
 
@@ -758,12 +1011,15 @@ def cmd_process_post(args: argparse.Namespace) -> None:
 
     now = kst_now()
     date_str = args.date or now.strftime("%Y-%m-%d")
+    ym = month_of_date(date_str)
     slug_src = topic.get("slug") or raw_post.get("main_keyword") or raw_post.get("title", "post")
     slug = make_slug(slug_src)
     prefix = "" if blog_id == "smartinfo-desk" else f"{blog_id}-"
     post_id = args.post_id or f"{date_str}-{prefix}{slug}"
 
-    if not args.overwrite and (POSTS_DIR / f"{post_id}.json").exists():
+    if not args.overwrite and (
+        (POSTS_DIR / ym / f"{post_id}.json").exists() or (POSTS_DIR / f"{post_id}.json").exists()
+    ):
         suffix = now.strftime("%H%M%S")
         post_id = f"{post_id}-{suffix}"
 
@@ -868,14 +1124,20 @@ def cmd_process_post(args: argparse.Namespace) -> None:
             sys.exit(2)
         return
 
-    index_data = load_json(INDEX_PATH, {"updated_at": "", "total_posts": 0, "posts": []})
-    existing_entry = next((p for p in index_data.get("posts", []) if p.get("id") == post_id), None)
+    month_file = MONTHS_DIR / f"{ym}.json"
+    month_data = load_json(month_file, {"month": ym, "updated_at": "", "total_posts": 0, "posts": []})
+    if is_encrypted_obj(month_data):
+        month_data = {"month": ym, "updated_at": "", "total_posts": 0, "posts": []}
+    month_posts = list(month_data.get("posts", []))
+    existing_entry = next((p for p in month_posts if p.get("id") == post_id), None)
     preserved_status = existing_entry.get("status", "pending") if existing_entry else "pending"
     preserved_url = existing_entry.get("published_url", "") if existing_entry else ""
     post_record["status"] = preserved_status
     if preserved_url:
         post_record["published_url"] = preserved_url
-    save_json(POSTS_DIR / f"{post_id}.json", post_record)
+
+    post_rel_path = f"data/posts/{ym}/{post_id}.json"
+    save_json(POSTS_DIR / ym / f"{post_id}.json", post_record)
 
     index_entry = {
         "id": post_id,
@@ -903,19 +1165,11 @@ def cmd_process_post(args: argparse.Namespace) -> None:
         "ads_display_count": audit.get("ads_display_count", 0),
         "ads_multiplex_count": audit.get("ads_multiplex_count", 0),
         "has_shorts": bool(yt_shorts),
-        "data_file": f"data/posts/{post_id}.json",
+        "data_file": post_rel_path,
     }
-    posts_list = [p for p in index_data.get("posts", []) if p.get("id") != post_id]
-    posts_list.insert(0, index_entry)
-    posts_list.sort(key=lambda x: (x.get("date", ""), x.get("created_at", "")), reverse=True)
-    save_json(
-        INDEX_PATH,
-        {
-            "updated_at": now.isoformat(timespec="seconds"),
-            "total_posts": len(posts_list),
-            "posts": posts_list,
-        },
-    )
+    month_posts = [p for p in month_posts if p.get("id") != post_id]
+    month_posts.insert(0, index_entry)
+    save_month_posts_and_manifest({ym: month_posts}, now.isoformat(timespec="seconds"))
 
     history = load_json(HISTORY_PATH, {"updated_at": "", "topics": []})
     hist_list = [h for h in history.get("topics", []) if h.get("post_id") != post_id]
@@ -956,15 +1210,15 @@ def cmd_process_post(args: argparse.Namespace) -> None:
 
 def cmd_record_run(args: argparse.Namespace) -> None:
     now = kst_now()
-    runs_data = load_json(RUNS_PATH, {"updated_at": "", "runs": []})
     post_ids = [p.strip() for p in (args.post_ids or "").split(",") if p.strip()]
 
-    # 생성된 글 통계 집계
+    # 생성된 글 통계 집계 (월별 폴더 및 레거시 경로 모두 지원)
     chars_list = []
     scores_list = []
     for pid in post_ids:
-        p = load_json(POSTS_DIR / f"{pid}.json", None)
-        if p and "audit" in p:
+        pfile = find_post_file(pid)
+        p = load_json(pfile, None) if pfile else None
+        if isinstance(p, dict) and not is_encrypted_obj(p) and "audit" in p:
             chars_list.append(p["audit"].get("char_count_total", 0))
             scores_list.append(p["audit"].get("seo_score", 0))
 
@@ -1006,14 +1260,98 @@ def cmd_record_run(args: argparse.Namespace) -> None:
         "message": args.message or "",
     }
 
-    runs = runs_data.get("runs", [])
+    ym = month_of_run_berlin(run_entry)
+    shard_path = RUNS_DIR / f"{ym}.json"
+    shard_data = load_json(shard_path, {"month": ym, "updated_at": "", "runs": []})
+    if is_encrypted_obj(shard_data):
+        shard_data = {"month": ym, "updated_at": "", "runs": []}
+    runs = [r for r in shard_data.get("runs", []) if r.get("run_id") != run_entry["run_id"]]
     runs.insert(0, run_entry)
-    save_json(
-        RUNS_PATH,
-        {
-            "updated_at": now.isoformat(timespec="seconds"),
-            "runs": runs[:120],
-        },
+    save_month_runs_and_manifest({ym: runs}, now.isoformat(timespec="seconds"))
+
+
+def cmd_migrate_monthly(args: argparse.Namespace) -> None:
+    """기존 단일 DB(posts-index.json, runs.json, data/posts/*.json)를 월별 샤드 구조로 마이그레이션합니다."""
+    now_iso = kst_now().isoformat(timespec="seconds")
+
+    # 암호화 상태 사전 검사
+    for check_p in (INDEX_PATH, RUNS_PATH):
+        if check_p.exists() and is_encrypted_obj(load_json(check_p, {})):
+            print(f"오류: {check_p.name}이 암호화되어 있습니다. 먼저 vault.py decrypt-all을 실행하세요.", file=sys.stderr)
+            sys.exit(1)
+
+    posts_by_month: dict[str, list[dict[str, Any]]] = {}
+    moved_post_files = 0
+
+    if INDEX_PATH.exists():
+        index_data = load_json(INDEX_PATH, {"posts": []})
+        all_posts = index_data.get("posts", [])
+    else:
+        all_posts = load_decrypted_month_posts()
+
+    seen_ids: set[str] = set()
+    for entry in all_posts:
+        pid = entry.get("id")
+        if not pid or pid in seen_ids:
+            continue
+        seen_ids.add(pid)
+        ym = month_of_date(entry.get("date"), entry.get("created_at"))
+        old_rel = str(entry.get("data_file") or f"data/posts/{pid}.json")
+        old_path = ROOT_DIR / old_rel
+        new_rel = f"data/posts/{ym}/{pid}.json"
+        new_path = POSTS_DIR / ym / f"{pid}.json"
+        if old_path.exists() and old_path.resolve() != new_path.resolve():
+            new_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(old_path), str(new_path))
+            moved_post_files += 1
+        elif not new_path.exists():
+            legacy_flat = POSTS_DIR / f"{pid}.json"
+            if legacy_flat.exists():
+                new_path.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(legacy_flat), str(new_path))
+                moved_post_files += 1
+        entry["data_file"] = new_rel
+        posts_by_month.setdefault(ym, []).append(entry)
+
+    # 인덱스에 없던 잔여 flat data/posts/*.json 정리
+    if POSTS_DIR.exists():
+        for flat_file in list(POSTS_DIR.glob("*.json")):
+            obj = load_json(flat_file, {})
+            ym = month_of_date(obj.get("date") if isinstance(obj, dict) else None, flat_file.stem)
+            dest = POSTS_DIR / ym / flat_file.name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(flat_file), str(dest))
+            moved_post_files += 1
+
+    posts_manifest = save_month_posts_and_manifest(posts_by_month, now_iso)
+    if INDEX_PATH.exists():
+        INDEX_PATH.unlink()
+
+    runs_by_month: dict[str, list[dict[str, Any]]] = {}
+    if RUNS_PATH.exists():
+        runs_data = load_json(RUNS_PATH, {"runs": []})
+        for r in runs_data.get("runs", []):
+            ym = month_of_run_berlin(r)
+            runs_by_month.setdefault(ym, []).append(r)
+        runs_manifest = save_month_runs_and_manifest(runs_by_month, now_iso)
+        RUNS_PATH.unlink()
+    elif RUNS_DIR.exists():
+        runs_manifest = save_month_runs_and_manifest({}, now_iso)
+    else:
+        runs_manifest = save_month_runs_and_manifest({}, now_iso)
+
+    print(
+        json.dumps(
+            {
+                "migrated_posts": posts_manifest["total_posts"],
+                "post_months": [m["month"] for m in posts_manifest["months"]],
+                "moved_post_files": moved_post_files,
+                "migrated_runs": runs_manifest["total_runs"],
+                "run_months": [m["month"] for m in runs_manifest["months"]],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
     )
 
 
@@ -1154,6 +1492,9 @@ def main() -> None:
 
     p_sm = sub.add_parser("sync-sitemaps")
     p_sm.set_defaults(func=cmd_sync_sitemaps)
+
+    p_mm = sub.add_parser("migrate-monthly")
+    p_mm.set_defaults(func=cmd_migrate_monthly)
 
     args = parser.parse_args()
     args.func(args)

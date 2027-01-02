@@ -18,8 +18,14 @@ const state = {
   vaultPassword: null,
   vaultBaseKey: null,
   vaultBaseKeyPw: null,
+  postsManifest: null,
+  loadedPostMonths: new Set(),
+  postsByMonth: new Map(),
   postsIndex: [],
   postsById: new Map(),
+  runsManifest: null,
+  loadedRunMonths: new Set(),
+  runsByMonth: new Map(),
   runs: [],
   runsUpdatedAt: "",
   runsRendered: false,
@@ -618,6 +624,107 @@ async function testGithubPat(pat) {
   return info;
 }
 
+async function fetchGithubJsonFile(owner, repo, branch, filePath, headers) {
+  const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`;
+  const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}&t=${Date.now()}`, {
+    headers,
+    cache: "no-store",
+  });
+  if (!getRes.ok) {
+    const e = await getRes.json().catch(() => ({}));
+    throw new Error(e.message || `${filePath} 조회 실패 (${getRes.status})`);
+  }
+  const fileMeta = await getRes.json();
+  const rawJsonStr = new TextDecoder("utf-8").decode(b64ToBytes(String(fileMeta.content || "").replace(/\n/g, "")));
+  let parsed = JSON.parse(rawJsonStr);
+  const wasEncrypted = isEncryptedEnvelope(parsed);
+  if (wasEncrypted) {
+    if (!state.vaultPassword) throw new Error("암호 금고가 잠겨 있습니다.");
+    parsed = await decryptEnvelope(parsed, state.vaultPassword);
+  }
+  return { fileMeta, parsed, wasEncrypted };
+}
+
+async function commitMultipleFilesToGithub(owner, repo, branch, files, message, headers) {
+  const jsonHeaders = { ...headers, "Content-Type": "application/json" };
+  const refRes = await fetch(
+    `https://api.github.com/repos/${owner}/${repo}/git/ref/heads/${encodeURIComponent(branch)}?t=${Date.now()}`,
+    { headers, cache: "no-store" }
+  );
+  if (!refRes.ok) throw new Error(`브랜치 ref 조회 실패 (${refRes.status})`);
+  const baseCommitSha = (await refRes.json()).object.sha;
+
+  const commitRes = await fetch(
+    `https://api.github.com/repos/${owner}/${repo}/git/commits/${baseCommitSha}`,
+    { headers, cache: "no-store" }
+  );
+  if (!commitRes.ok) throw new Error(`기준 커밋 조회 실패 (${commitRes.status})`);
+  const baseTreeSha = (await commitRes.json()).tree.sha;
+
+  const treeEntries = [];
+  for (const f of files) {
+    const blobRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/blobs`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({ content: f.content, encoding: "utf-8" }),
+    });
+    if (!blobRes.ok) throw new Error(`Blob 생성 실패 (${f.path}, ${blobRes.status})`);
+    const blobData = await blobRes.json();
+    treeEntries.push({ path: f.path, mode: "100644", type: "blob", sha: blobData.sha });
+  }
+
+  const treeRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees`, {
+    method: "POST",
+    headers: jsonHeaders,
+    body: JSON.stringify({ base_tree: baseTreeSha, tree: treeEntries }),
+  });
+  if (!treeRes.ok) throw new Error(`Tree 생성 실패 (${treeRes.status})`);
+  const newTreeSha = (await treeRes.json()).sha;
+
+  const newCommitRes = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/commits`, {
+    method: "POST",
+    headers: jsonHeaders,
+    body: JSON.stringify({ message, tree: newTreeSha, parents: [baseCommitSha] }),
+  });
+  if (!newCommitRes.ok) throw new Error(`커밋 생성 실패 (${newCommitRes.status})`);
+  const newCommitSha = (await newCommitRes.json()).sha;
+
+  const patchRes = await fetch(
+    `https://api.github.com/repos/${owner}/${repo}/git/refs/heads/${encodeURIComponent(branch)}`,
+    {
+      method: "PATCH",
+      headers: jsonHeaders,
+      body: JSON.stringify({ sha: newCommitSha }),
+    }
+  );
+  if (!patchRes.ok) throw new Error(`브랜치 업데이트 실패 (${patchRes.status})`);
+  return newCommitSha;
+}
+
+function summarizeMonthPostsLocal(ym, posts) {
+  let published = 0;
+  let pending = 0;
+  let skipped = 0;
+  const byBlog = {};
+  (posts || []).forEach((p) => {
+    const st = p.status || "pending";
+    if (st === "published") published += 1;
+    else if (st === "skipped") skipped += 1;
+    else pending += 1;
+    const bid = getPostBlogId(p);
+    byBlog[bid] = (byBlog[bid] || 0) + 1;
+  });
+  return {
+    month: ym,
+    file: `data/months/${ym}.json`,
+    count: (posts || []).length,
+    published,
+    pending,
+    skipped,
+    by_blog: byBlog,
+  };
+}
+
 async function syncToGithubDb() {
   if (!state.ghPat) {
     showToast("먼저 [설정 · 운영 점검]에서 GitHub PAT를 저장해 주세요.");
@@ -625,27 +732,163 @@ async function syncToGithubDb() {
     return;
   }
   const { owner, repo, branch } = getGithubRepoInfo();
-  const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/data/posts-index.json`;
   const headers = {
     Authorization: `Bearer ${state.ghPat}`,
     Accept: "application/vnd.github+json",
   };
 
+  // 월별 샤드 DB 모드 (schema_version >= 2)
+  if (state.postsManifest?.months?.length) {
+    updateSyncUi("변경된 월별 DB 샤드 확인 중...");
+    try {
+      const dirtyMonths = new Set();
+      state.postsIndex.forEach((p) => {
+        const dbSt = p.status || "pending";
+        const curSt = getPostStatus(p.id);
+        const urlDirty =
+          Object.prototype.hasOwnProperty.call(state.publishedUrlMap, p.id) &&
+          (state.publishedUrlMap[p.id] || "") !== (p.published_url || "");
+        if (curSt !== dbSt || urlDirty) {
+          const ym = getPostMonth(p);
+          if (ym) dirtyMonths.add(ym);
+        }
+      });
+
+      if (dirtyMonths.size === 0) {
+        updateSyncUi("변경된 항목이 없어 이미 GitHub DB와 최신 상태입니다.", "ok");
+        showToast("이미 GitHub DB와 최신 상태입니다.");
+        return;
+      }
+
+      const monthList = [...dirtyMonths].sort();
+      updateSyncUi(`GitHub 최신 월별 샤드(${monthList.join(", ")}) 병합 중...`);
+
+      const manifestRes = await fetchGithubJsonFile(owner, repo, branch, "data/posts-manifest.json", headers);
+      const remoteManifest = manifestRes.parsed;
+      const shouldEncrypt = manifestRes.wasEncrypted || state.vaultEnabled;
+      const nowIso = new Date().toISOString();
+
+      let changedCount = 0;
+      const filesToCommit = [];
+      const updatedMonthData = new Map();
+
+      for (const ym of monthList) {
+        const shardPath = `data/months/${ym}.json`;
+        const shardRes = await fetchGithubJsonFile(owner, repo, branch, shardPath, headers);
+        const shardObj = shardRes.parsed;
+        let monthChanged = 0;
+        (shardObj.posts || []).forEach((item) => {
+          const desiredStatus = getPostStatus(item.id);
+          if ((item.status || "pending") !== desiredStatus) {
+            item.status = desiredStatus;
+            monthChanged += 1;
+          }
+          if (Object.prototype.hasOwnProperty.call(state.publishedUrlMap, item.id)) {
+            const desiredUrl = state.publishedUrlMap[item.id] || "";
+            if ((item.published_url || "") !== desiredUrl) {
+              item.published_url = desiredUrl;
+              monthChanged += 1;
+            }
+          }
+        });
+        if (monthChanged > 0) {
+          changedCount += monthChanged;
+          shardObj.updated_at = nowIso;
+          shardObj.total_posts = (shardObj.posts || []).length;
+          updatedMonthData.set(ym, shardObj.posts || []);
+          const encShard = shouldEncrypt ? await encryptEnvelope(shardObj, state.vaultPassword) : shardObj;
+          filesToCommit.push({
+            path: shardPath,
+            content: JSON.stringify(encShard, null, 2) + "\n",
+          });
+        }
+      }
+
+      if (changedCount === 0) {
+        updateSyncUi("변경된 항목이 없어 이미 GitHub DB와 최신 상태입니다.", "ok");
+        showToast("이미 GitHub DB와 최신 상태입니다.");
+        return;
+      }
+
+      // 매니페스트 합계 재계산 (변경된 월만 갱신, 나머지 월은 원격 값 유지)
+      const nextMonths = (remoteManifest.months || []).map((m) =>
+        updatedMonthData.has(m.month) ? summarizeMonthPostsLocal(m.month, updatedMonthData.get(m.month)) : m
+      );
+      const nextByBlog = {};
+      let totAll = 0;
+      let totPub = 0;
+      let totPen = 0;
+      let totSkip = 0;
+      nextMonths.forEach((m) => {
+        totAll += Number(m.count || 0);
+        totPub += Number(m.published || 0);
+        totPen += Number(m.pending || 0);
+        totSkip += Number(m.skipped || 0);
+        Object.entries(m.by_blog || {}).forEach(([bid, cnt]) => {
+          nextByBlog[bid] = (nextByBlog[bid] || 0) + Number(cnt || 0);
+        });
+      });
+      remoteManifest.updated_at = nowIso;
+      remoteManifest.total_posts = totAll;
+      remoteManifest.status_counts = { published: totPub, pending: totPen, skipped: totSkip };
+      remoteManifest.by_blog = nextByBlog;
+      remoteManifest.months = nextMonths;
+
+      const encManifest = shouldEncrypt ? await encryptEnvelope(remoteManifest, state.vaultPassword) : remoteManifest;
+      filesToCommit.push({
+        path: "data/posts-manifest.json",
+        content: JSON.stringify(encManifest, null, 2) + "\n",
+      });
+
+      await commitMultipleFilesToGithub(
+        owner,
+        repo,
+        branch,
+        filesToCommit,
+        `chore(dashboard): 월별 DB 동기화 (${monthList.join(", ")} · ${changedCount}건)`,
+        headers
+      );
+
+      // 메모리 DB 갱신 및 로컬 오버라이드 정리
+      updatedMonthData.forEach((posts, ym) => {
+        state.postsByMonth.set(ym, posts);
+        state.loadedPostMonths.add(ym);
+      });
+      state.postsManifest = remoteManifest;
+      rebuildPostsIndexFromMonths();
+      state.publishedMap = {};
+      state.skippedMap = {};
+      state.publishedUrlMap = {};
+      savePublishedMap();
+      saveSkippedMap();
+      savePublishedUrlMap();
+
+      populateMonthFilter();
+      renderStats();
+      renderPostList();
+      if (state.selectedPostId && state.postCache.has(state.selectedPostId)) {
+        renderPostDetail(state.postCache.get(state.selectedPostId));
+      }
+      updateSyncUi(`GitHub 월별 DB 동기화 완료 (${monthList.join(", ")} · ${changedCount}건 · 1커밋)`, "ok");
+      showToast(`GitHub 월별 DB에 ${changedCount}건을 영구 저장했습니다!`);
+    } catch (err) {
+      updateSyncUi(`동기화 실패: ${err.message}`, "err");
+      showToast(`GitHub 동기화 실패: ${err.message}`);
+    }
+    return;
+  }
+
+  // 레거시 단일 파일(data/posts-index.json) 폴백
+  const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/data/posts-index.json`;
   updateSyncUi("GitHub에서 최신 posts-index.json 확인 및 병합 중...");
   try {
-    const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}&t=${Date.now()}`, { headers, cache: "no-store" });
-    if (!getRes.ok) {
-      const e = await getRes.json().catch(() => ({}));
-      throw new Error(e.message || `파일 조회 실패 (${getRes.status})`);
-    }
-    const fileMeta = await getRes.json();
-    const rawJsonStr = new TextDecoder("utf-8").decode(b64ToBytes(String(fileMeta.content || "").replace(/\n/g, "")));
-    let parsed = JSON.parse(rawJsonStr);
-    const wasEncrypted = isEncryptedEnvelope(parsed);
-    if (wasEncrypted) {
-      if (!state.vaultPassword) throw new Error("암호 금고가 잠겨 있습니다.");
-      parsed = await decryptEnvelope(parsed, state.vaultPassword);
-    }
+    const { fileMeta, parsed, wasEncrypted } = await fetchGithubJsonFile(
+      owner,
+      repo,
+      branch,
+      "data/posts-index.json",
+      headers
+    );
 
     let changedCount = 0;
     (parsed.posts || []).forEach((item) => {
@@ -691,7 +934,6 @@ async function syncToGithubDb() {
       throw new Error(e.message || `GitHub 커밋 실패 (${putRes.status})`);
     }
 
-    // 메모리 DB 갱신 및 동기화된 로컬 오버라이드 정리
     state.postsIndex = parsed.posts || state.postsIndex;
     state.postsById = new Map(state.postsIndex.map((p) => [p.id, p]));
     state.publishedMap = {};
@@ -810,33 +1052,272 @@ async function fetchTextFile(path) {
 }
 
 // ============================================================================
+// 월별 샤드 지연 로딩 & 병합 헬퍼
+// ============================================================================
+function rebuildPostsIndexFromMonths() {
+  const byId = new Map();
+  state.postsByMonth.forEach((list) => {
+    (list || []).forEach((p) => {
+      if (p?.id) byId.set(p.id, p);
+    });
+  });
+  const merged = [...byId.values()].sort((a, b) => {
+    const d = String(b.date || "").localeCompare(String(a.date || ""));
+    if (d !== 0) return d;
+    return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+  });
+  state.postsIndex = merged;
+  state.postsById = byId;
+}
+
+function rebuildRunsFromMonths() {
+  const byId = new Map();
+  state.runsByMonth.forEach((list) => {
+    (list || []).forEach((r, i) => {
+      const key = r?.run_id || `${r?.finished_at || r?.started_at || ""}-${i}`;
+      byId.set(key, r);
+    });
+  });
+  state.runs = [...byId.values()].sort((a, b) =>
+    String(b.finished_at || b.started_at || "").localeCompare(String(a.finished_at || a.started_at || ""))
+  );
+}
+
+async function ensurePostMonthLoaded(ym) {
+  if (!state.postsManifest?.months?.length || !ym || ym === "all") return false;
+  if (state.loadedPostMonths.has(ym)) return false;
+  const entry = state.postsManifest.months.find((m) => m.month === ym);
+  if (!entry?.file) return false;
+  const shard = await fetchJson(entry.file).catch(() => ({ posts: [] }));
+  state.postsByMonth.set(ym, shard.posts || []);
+  state.loadedPostMonths.add(ym);
+  rebuildPostsIndexFromMonths();
+  pruneSyncedLocalState();
+  return true;
+}
+
+async function ensureAllPostMonthsLoaded() {
+  if (!state.postsManifest?.months?.length) return false;
+  const missing = state.postsManifest.months.filter((m) => !state.loadedPostMonths.has(m.month));
+  if (!missing.length) return false;
+  const results = await Promise.all(
+    missing.map((m) =>
+      fetchJson(m.file)
+        .then((d) => ({ ym: m.month, posts: d.posts || [] }))
+        .catch(() => ({ ym: m.month, posts: [] }))
+    )
+  );
+  results.forEach(({ ym, posts }) => {
+    state.postsByMonth.set(ym, posts);
+    state.loadedPostMonths.add(ym);
+  });
+  rebuildPostsIndexFromMonths();
+  pruneSyncedLocalState();
+  return true;
+}
+
+async function ensureRunMonthLoaded(ym) {
+  if (!state.runsManifest?.months?.length || !ym || ym === "all") return false;
+  if (state.loadedRunMonths.has(ym)) return false;
+  const entry = state.runsManifest.months.find((m) => m.month === ym);
+  if (!entry?.file) return false;
+  const shard = await fetchJson(entry.file).catch(() => ({ runs: [] }));
+  state.runsByMonth.set(ym, shard.runs || []);
+  state.loadedRunMonths.add(ym);
+  rebuildRunsFromMonths();
+  return true;
+}
+
+async function ensureAllRunMonthsLoaded() {
+  if (!state.runsManifest?.months?.length) return false;
+  const missing = state.runsManifest.months.filter((m) => !state.loadedRunMonths.has(m.month));
+  if (!missing.length) return false;
+  const results = await Promise.all(
+    missing.map((m) =>
+      fetchJson(m.file)
+        .then((d) => ({ ym: m.month, runs: d.runs || [] }))
+        .catch(() => ({ ym: m.month, runs: [] }))
+    )
+  );
+  results.forEach(({ ym, runs }) => {
+    state.runsByMonth.set(ym, runs);
+    state.loadedRunMonths.add(ym);
+  });
+  rebuildRunsFromMonths();
+  return true;
+}
+
+async function ensureRecentMonthsForRunCharts() {
+  const tasks = [];
+  if (state.postsManifest?.months?.length) {
+    state.postsManifest.months.slice(0, 2).forEach((m) => {
+      if (!state.loadedPostMonths.has(m.month)) tasks.push(ensurePostMonthLoaded(m.month));
+    });
+  }
+  if (state.runsManifest?.months?.length) {
+    state.runsManifest.months.slice(0, 2).forEach((m) => {
+      if (!state.loadedRunMonths.has(m.month)) tasks.push(ensureRunMonthLoaded(m.month));
+    });
+  }
+  if (tasks.length) await Promise.all(tasks);
+}
+
+function getGlobalPostStats() {
+  if (!state.postsManifest?.months?.length) {
+    const byBlog = {};
+    let published = 0;
+    let skipped = 0;
+    let pending = 0;
+    state.postsIndex.forEach((p) => {
+      const st = getPostStatus(p.id);
+      if (st === "published") published += 1;
+      else if (st === "skipped") skipped += 1;
+      else pending += 1;
+      const bid = getPostBlogId(p);
+      byBlog[bid] = (byBlog[bid] || 0) + 1;
+    });
+    return { total: state.postsIndex.length, published, pending, skipped, byBlog };
+  }
+
+  let total = 0;
+  let published = 0;
+  let pending = 0;
+  let skipped = 0;
+  const byBlog = {};
+  state.postsManifest.months.forEach((m) => {
+    if (state.loadedPostMonths.has(m.month)) {
+      const posts = state.postsByMonth.get(m.month) || [];
+      total += posts.length;
+      posts.forEach((p) => {
+        const st = getPostStatus(p.id);
+        if (st === "published") published += 1;
+        else if (st === "skipped") skipped += 1;
+        else pending += 1;
+        const bid = getPostBlogId(p);
+        byBlog[bid] = (byBlog[bid] || 0) + 1;
+      });
+    } else {
+      total += Number(m.count || 0);
+      published += Number(m.published || 0);
+      pending += Number(m.pending || 0);
+      skipped += Number(m.skipped || 0);
+      Object.entries(m.by_blog || {}).forEach(([bid, cnt]) => {
+        byBlog[bid] = (byBlog[bid] || 0) + Number(cnt || 0);
+      });
+    }
+  });
+  return { total, published, pending, skipped, byBlog };
+}
+
+// ============================================================================
 // 초기 데이터 로드
 // ============================================================================
 async function loadAllData() {
   state.textFileCache.clear();
   state.postCache.clear();
+  state.postsManifest = null;
+  state.loadedPostMonths = new Set();
+  state.postsByMonth = new Map();
+  state.runsManifest = null;
+  state.loadedRunMonths = new Set();
+  state.runsByMonth = new Map();
   state.historyLoaded = false;
   state.settingsViewLoaded = false;
   state.runsRendered = false;
   state.analyticsRendered = false;
 
   try {
-    // 초기 화면에 꼭 필요한 데이터만 우선 병렬 로드 (모바일 복호화 속도 최적화)
-    const [settings, indexData, runsData, usageData, analyticsData] = await Promise.all([
+    // 1단계: 메타데이터(월별 매니페스트 · 설정 · 쿼터 · 통계) 우선 병렬 로드
+    const [settings, postsManifest, runsManifest, usageData, analyticsData] = await Promise.all([
       fetchJson("config/settings.json").catch(() => ({})),
-      fetchJson("data/posts-index.json").catch(() => ({ posts: [] })),
-      fetchJson("data/runs.json").catch(() => ({ runs: [] })),
+      fetchJson("data/posts-manifest.json").catch(() => null),
+      fetchJson("data/runs-manifest.json").catch(() => null),
       fetchJson("data/usage.json").catch(() => null),
       fetchJson("data/analytics.json").catch(() => null),
     ]);
 
     state.settings = settings;
-    state.postsIndex = indexData.posts || [];
-    state.postsById = new Map(state.postsIndex.map((p) => [p.id, p]));
-    state.runs = runsData.runs || [];
-    state.runsUpdatedAt = runsData.updated_at || "";
     state.usage = usageData;
     state.analytics = analyticsData;
+
+    // 2단계: 최신 월별 샤드(+ 발행 대기 글이 있는 월)만 지연 로드 (초기 복호화량 최소화)
+    const shardJobs = [];
+
+    if (postsManifest?.months?.length) {
+      state.postsManifest = postsManifest;
+      const initialPostMonths = new Set();
+      initialPostMonths.add(postsManifest.months[0].month);
+      postsManifest.months.forEach((m) => {
+        if (Number(m.pending || 0) > 0) initialPostMonths.add(m.month);
+      });
+      if (state.filterMonth && state.filterMonth !== "all") {
+        initialPostMonths.add(state.filterMonth);
+      }
+      if (state.filterStatus !== "pending" && state.filterMonth === "all") {
+        postsManifest.months.forEach((m) => initialPostMonths.add(m.month));
+      }
+      [...initialPostMonths].forEach((ym) => {
+        const entry = postsManifest.months.find((m) => m.month === ym);
+        if (!entry?.file) return;
+        shardJobs.push(
+          fetchJson(entry.file)
+            .then((d) => {
+              state.postsByMonth.set(ym, d.posts || []);
+              state.loadedPostMonths.add(ym);
+            })
+            .catch(() => {
+              state.postsByMonth.set(ym, []);
+              state.loadedPostMonths.add(ym);
+            })
+        );
+      });
+    } else {
+      shardJobs.push(
+        fetchJson("data/posts-index.json")
+          .then((d) => {
+            state.postsIndex = d.posts || [];
+            state.postsById = new Map(state.postsIndex.map((p) => [p.id, p]));
+          })
+          .catch(() => {
+            state.postsIndex = [];
+            state.postsById = new Map();
+          })
+      );
+    }
+
+    if (runsManifest?.months?.length) {
+      state.runsManifest = runsManifest;
+      state.runsUpdatedAt = runsManifest.updated_at || "";
+      const latestRunMonth = runsManifest.months[0];
+      shardJobs.push(
+        fetchJson(latestRunMonth.file)
+          .then((d) => {
+            state.runsByMonth.set(latestRunMonth.month, d.runs || []);
+            state.loadedRunMonths.add(latestRunMonth.month);
+          })
+          .catch(() => {
+            state.runsByMonth.set(latestRunMonth.month, []);
+            state.loadedRunMonths.add(latestRunMonth.month);
+          })
+      );
+    } else {
+      shardJobs.push(
+        fetchJson("data/runs.json")
+          .then((d) => {
+            state.runs = d.runs || [];
+            state.runsUpdatedAt = d.updated_at || "";
+          })
+          .catch(() => {
+            state.runs = [];
+            state.runsUpdatedAt = "";
+          })
+      );
+    }
+
+    await Promise.all(shardJobs);
+
+    if (state.postsManifest) rebuildPostsIndexFromMonths();
+    if (state.runsManifest) rebuildRunsFromMonths();
 
     pruneSyncedLocalState();
     applySettingsLinks();
@@ -847,6 +1328,7 @@ async function loadAllData() {
     updateSyncUi();
 
     if (state.activeView === "runs") {
+      await ensureRecentMonthsForRunCharts();
       renderUsage();
       renderRuns();
       state.runsRendered = true;
@@ -856,6 +1338,7 @@ async function loadAllData() {
       state.analyticsRendered = true;
     }
 
+    const globalStats = getGlobalPostStats();
     const filteredInitial = getFilteredPosts();
     if (filteredInitial.length > 0) {
       const targetId =
@@ -867,15 +1350,15 @@ async function loadAllData() {
         await selectPost(targetId, false);
       }
       schedulePrefetch(filteredInitial.slice(1, 3).map((p) => p.id));
-    } else if (state.postsIndex.length > 0) {
+    } else if (globalStats.total > 0) {
       state.selectedPostId = null;
-      const doneCnt = state.postsIndex.filter((p) => getPostStatus(p.id) === "published").length;
+      const doneCnt = globalStats.published;
       document.getElementById("post-detail-content").innerHTML = `
         <div class="detail-empty">
           <p style="margin-bottom:14px;">현재 필터 조건(<strong>${state.filterStatus === "pending" ? "발행 대기" : "선택 필터"}</strong>)에 해당하는 글이 없습니다.</p>
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
             ${doneCnt > 0 ? `<button type="button" class="btn-primary" id="btn-empty-show-done">발행 완료 글 보기 (${doneCnt}편)</button>` : ""}
-            <button type="button" class="btn-secondary" id="btn-empty-show-all">전체 글 보기 (${state.postsIndex.length}편)</button>
+            <button type="button" class="btn-secondary" id="btn-empty-show-all">전체 글 보기 (${globalStats.total}편)</button>
           </div>
         </div>
       `;
@@ -907,13 +1390,14 @@ async function loadSettingsTab() {
 function applySettingsLinks() {
   const blogs = getBlogs();
   const repoUrl = state.settings?.dashboard?.repo_url || "https://github.com/chbaede/tistory-automation";
+  const blogCls = (b) => (b.id === "mbition" ? "auto" : b.lang === "en" ? "en" : "ko");
 
   const writeList = document.getElementById("sidebar-write-list");
   if (writeList) {
     writeList.innerHTML = blogs
       .map(
-        (b, idx) =>
-          `<a class="ext-btn ${idx === 0 ? "primary" : "secondary"}" href="${escapeHtml(b.new_post_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.title)} 글쓰기</a>`
+        (b) =>
+          `<a class="ext-btn ${blogCls(b)}" href="${escapeHtml(b.new_post_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.title)} 글쓰기</a>`
       )
       .join("");
   }
@@ -922,9 +1406,10 @@ function applySettingsLinks() {
   if (blogLinks) {
     blogLinks.innerHTML = [
       ...blogs.map(
-        (b) => `<a href="${escapeHtml(b.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(b.title)}</a>`
+        (b) =>
+          `<a class="sidebar-link-chip" href="${escapeHtml(b.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(b.title)} 바로가기"><span class="slink-dot ${blogCls(b)}"></span><span class="slink-label">${escapeHtml(b.title)}</span><span class="slink-arrow" aria-hidden="true">↗</span></a>`
       ),
-      `<a id="link-github-repo" href="${escapeHtml(repoUrl)}" target="_blank" rel="noopener noreferrer">GitHub</a>`,
+      `<a class="sidebar-link-chip" id="link-github-repo" href="${escapeHtml(repoUrl)}" target="_blank" rel="noopener noreferrer" title="GitHub 저장소 열기"><span class="slink-dot gh"></span><span class="slink-label">GitHub</span><span class="slink-arrow" aria-hidden="true">↗</span></a>`,
     ].join("");
   }
 
@@ -948,14 +1433,14 @@ function renderBlogFilterTabs() {
   const container = document.getElementById("blog-filter-tabs");
   if (!container) return;
   const blogs = getBlogs();
-  const total = state.postsIndex.length;
+  const stats = getGlobalPostStats();
 
   const tabs = [
-    { id: "all", label: "전체", count: total },
+    { id: "all", label: "전체", count: stats.total },
     ...blogs.map((b) => ({
       id: b.id,
       label: b.title,
-      count: state.postsIndex.filter((p) => getPostBlogId(p) === b.id).length,
+      count: Number(stats.byBlog[b.id] || 0),
     })),
   ];
 
@@ -970,9 +1455,12 @@ function renderBlogFilterTabs() {
     .join("");
 
   container.querySelectorAll(".blog-tab").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       state.filterBlog = btn.dataset.blog;
       state.filterRegion = "all";
+      if (state.filterMonth === "all" && (state.filterBlog !== "all" || state.filterStatus !== "pending")) {
+        await ensureAllPostMonthsLoaded();
+      }
       renderBlogFilterTabs();
       renderRegionFilterBar();
       updateMobileWriteLink();
@@ -1069,13 +1557,35 @@ function populateMonthFilter() {
   const counts = new Map();
   let totalForBlog = 0;
 
-  state.postsIndex.forEach((p) => {
-    const bid = getPostBlogId(p);
-    if (state.filterBlog !== "all" && bid !== state.filterBlog) return;
-    totalForBlog += 1;
-    const ym = getPostMonth(p);
-    if (ym) counts.set(ym, (counts.get(ym) || 0) + 1);
-  });
+  if (state.postsManifest?.months?.length) {
+    state.postsManifest.months.forEach((m) => {
+      let c = 0;
+      if (state.loadedPostMonths.has(m.month)) {
+        const posts = state.postsByMonth.get(m.month) || [];
+        c =
+          state.filterBlog === "all"
+            ? posts.length
+            : posts.filter((p) => getPostBlogId(p) === state.filterBlog).length;
+      } else {
+        c =
+          state.filterBlog === "all"
+            ? Number(m.count || 0)
+            : Number(m.by_blog?.[state.filterBlog] || 0);
+      }
+      if (c > 0) {
+        counts.set(m.month, c);
+        totalForBlog += c;
+      }
+    });
+  } else {
+    state.postsIndex.forEach((p) => {
+      const bid = getPostBlogId(p);
+      if (state.filterBlog !== "all" && bid !== state.filterBlog) return;
+      totalForBlog += 1;
+      const ym = getPostMonth(p);
+      if (ym) counts.set(ym, (counts.get(ym) || 0) + 1);
+    });
+  }
 
   const months = [...counts.keys()].sort((a, b) => b.localeCompare(a));
   select.innerHTML = `<option value="all">전체 월 (${totalForBlog}편)</option>`;
@@ -1204,10 +1714,11 @@ function renderNextRunsStrip() {
 
 function renderStats() {
   state.analyticsRendered = false;
-  const total = state.postsIndex.length;
-  const publishedCount = state.postsIndex.filter((p) => isEffectivePublished(p.id)).length;
-  const skippedCount = state.postsIndex.filter((p) => isEffectiveSkipped(p.id)).length;
-  const pendingCount = total - publishedCount - skippedCount;
+  const stats = getGlobalPostStats();
+  const total = stats.total;
+  const publishedCount = stats.published;
+  const skippedCount = stats.skipped;
+  const pendingCount = stats.pending;
 
   document.getElementById("stat-total").textContent = `${total}편`;
   document.getElementById("stat-pending").textContent = `${pendingCount}편`;
@@ -1372,12 +1883,29 @@ function getFilteredPosts() {
 }
 
 function updateStatusTabCounts() {
-  const base = getBaseFilteredPosts();
-  const counts = { all: base.length, pending: 0, published: 0, skipped: 0 };
-  base.forEach((p) => {
-    const st = getPostStatus(p.id);
-    if (counts[st] != null) counts[st] += 1;
-  });
+  const counts = { all: 0, pending: 0, published: 0, skipped: 0 };
+  const canUseManifest =
+    Boolean(state.postsManifest?.months?.length) &&
+    state.filterBlog === "all" &&
+    state.filterRegion === "all" &&
+    state.filterCategory === "all" &&
+    !state.filterQuery.trim();
+
+  if (canUseManifest && state.filterMonth === "all") {
+    const gs = getGlobalPostStats();
+    counts.all = gs.total;
+    counts.pending = gs.pending;
+    counts.published = gs.published;
+    counts.skipped = gs.skipped;
+  } else {
+    const base = getBaseFilteredPosts();
+    counts.all = base.length;
+    base.forEach((p) => {
+      const st = getPostStatus(p.id);
+      if (counts[st] != null) counts[st] += 1;
+    });
+  }
+
   const labels = { all: "전체", pending: "대기", published: "완료", skipped: "제외" };
   document.querySelectorAll("#view-posts .segmented .seg-btn").forEach((btn) => {
     const st = btn.dataset.status;
@@ -1387,7 +1915,7 @@ function updateStatusTabCounts() {
   });
 }
 
-function applyStatusFilter(status, resetOthers = false) {
+async function applyStatusFilter(status, resetOthers = false) {
   if (state.activeView !== "posts") switchView("posts");
   if (resetOthers) {
     state.filterQuery = "";
@@ -1404,6 +1932,23 @@ function applyStatusFilter(status, resetOthers = false) {
   document.querySelectorAll("#view-posts .segmented .seg-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.status === status);
   });
+
+  if (state.postsManifest?.months?.length) {
+    const needLoad =
+      state.filterMonth === "all"
+        ? status !== "pending" && state.postsManifest.months.some((m) => !state.loadedPostMonths.has(m.month))
+        : !state.loadedPostMonths.has(state.filterMonth);
+    if (needLoad) {
+      const listEl = document.getElementById("post-list");
+      if (listEl) listEl.innerHTML = `<div class="empty-state">월별 글 목록을 불러오는 중입니다...</div>`;
+      if (state.filterMonth === "all") await ensureAllPostMonthsLoaded();
+      else await ensurePostMonthLoaded(state.filterMonth);
+      populateMonthFilter();
+      populateCategoryFilter();
+      renderStats();
+    }
+  }
+
   renderPostList();
   const filtered = getFilteredPosts();
   if (filtered.length > 0 && !filtered.some((p) => p.id === state.selectedPostId)) {
@@ -2447,9 +2992,9 @@ function renderRunsAnalytics(publishRuns) {
       <small>실행 ${tokenRuns.length}회 평균</small>
     </div>
     <div class="analytics-kpi">
-      <span>전체 평균 SEO</span>
+      <span>평균 SEO</span>
       <strong>${avgSeo}점</strong>
-      <small>전체 ${state.postsIndex.length}편 기준</small>
+      <small>${state.postsManifest && state.loadedPostMonths.size < state.postsManifest.months.length ? `최근 로드 ${state.postsIndex.length}편 기준` : `전체 ${state.postsIndex.length}편 기준`}</small>
     </div>
     <div class="analytics-kpi">
       <span>실행 성공률</span>
@@ -2595,17 +3140,40 @@ function populateRunsFilters(publishRuns) {
   const blogSel = document.getElementById("runs-blog-filter");
   if (monthSel) {
     const counts = new Map();
-    publishRuns.forEach((r) => {
-      const ym = getRunMonthBerlin(r);
-      if (ym) counts.set(ym, (counts.get(ym) || 0) + 1);
-    });
+    let totalAll = 0;
+    if (state.runsManifest?.months?.length) {
+      state.runsManifest.months.forEach((m) => {
+        let c = 0;
+        if (state.loadedRunMonths.has(m.month)) {
+          c = (state.runsByMonth.get(m.month) || []).filter((r) => {
+            const msg = String(r.message || "");
+            if (msg.includes("푸시 및 암호화 연동 테스트")) return false;
+            return Number(r.generated_count || 0) > 0 || r.status === "failed" || r.status === "partial";
+          }).length;
+        } else {
+          c = Number(m.publish_count ?? m.count ?? 0);
+        }
+        if (c > 0) {
+          counts.set(m.month, c);
+          totalAll += c;
+        }
+      });
+    } else {
+      publishRuns.forEach((r) => {
+        const ym = getRunMonthBerlin(r);
+        if (ym) {
+          counts.set(ym, (counts.get(ym) || 0) + 1);
+          totalAll += 1;
+        }
+      });
+    }
     const months = [...counts.keys()].sort((a, b) => b.localeCompare(a));
     if (state.runsFilterMonth === "latest") {
       state.runsFilterMonth = months[0] || "all";
     } else if (state.runsFilterMonth !== "all" && !months.includes(state.runsFilterMonth)) {
       state.runsFilterMonth = months[0] || "all";
     }
-    monthSel.innerHTML = `<option value="all">전체 월 (${publishRuns.length}회)</option>`;
+    monthSel.innerHTML = `<option value="all">전체 월 (${totalAll}회)</option>`;
     months.forEach((ym) => {
       const [y, m] = ym.split("-");
       const opt = document.createElement("option");
@@ -2727,10 +3295,12 @@ function renderRuns() {
   });
 
   tbody.querySelectorAll("[data-jump-post]").forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       const pid = btn.dataset.jumpPost;
       if (!pid) return;
-      applyStatusFilter("all", true);
+      const ym = /^\d{4}-\d{2}/.test(pid) ? pid.slice(0, 7) : "";
+      if (ym) await ensurePostMonthLoaded(ym);
+      await applyStatusFilter("all", true);
       selectPost(pid, true);
     });
   });
@@ -3064,13 +3634,8 @@ function renderAnalyticsView() {
   const selBlog = state.analyticsFilterBlog || "all";
   const sliceDays = (arr) => (Array.isArray(arr) ? arr.slice(-days) : []);
 
-  // 발행 글 편수 집계 (편당 수익·효율 분석용)
-  const pubCountByBlog = {};
-  state.postsIndex.forEach((p) => {
-    if (getPostStatus(p.id) === "skipped") return;
-    const bid = getPostBlogId(p);
-    pubCountByBlog[bid] = (pubCountByBlog[bid] || 0) + 1;
-  });
+  // 발행 글 편수 집계 (편당 수익·효율 분석용 — 월별 매니페스트 합계 기준)
+  const pubCountByBlog = { ...getGlobalPostStats().byBlog };
 
   // 1) AdSense 렌더링 (설정된 경우에만)
   if (adOn) {
@@ -3465,9 +4030,11 @@ function switchView(viewName) {
   });
 
   if (viewName === "runs" && !state.runsRendered) {
-    renderUsage();
-    renderRuns();
-    state.runsRendered = true;
+    ensureRecentMonthsForRunCharts().then(() => {
+      renderUsage();
+      renderRuns();
+      state.runsRendered = true;
+    });
   }
   if (viewName === "analytics" && !state.analyticsRendered) {
     renderAnalyticsView();
@@ -3506,14 +4073,21 @@ function bindEvents() {
   document.getElementById("search-input")?.addEventListener("input", (e) => {
     clearTimeout(searchTimer);
     const val = e.target.value;
-    searchTimer = setTimeout(() => {
+    searchTimer = setTimeout(async () => {
       state.filterQuery = val;
+      if (val.trim()) await ensureAllPostMonthsLoaded();
       renderPostList();
     }, 120);
   });
 
-  document.getElementById("month-filter")?.addEventListener("change", (e) => {
+  document.getElementById("month-filter")?.addEventListener("change", async (e) => {
     state.filterMonth = e.target.value;
+    if (state.filterMonth === "all") {
+      if (state.filterStatus !== "pending") await ensureAllPostMonthsLoaded();
+    } else {
+      await ensurePostMonthLoaded(state.filterMonth);
+    }
+    populateCategoryFilter();
     renderPostList();
     const filtered = getFilteredPosts();
     if (filtered.length > 0 && !filtered.some((p) => p.id === state.selectedPostId)) {
@@ -3521,8 +4095,13 @@ function bindEvents() {
     }
   });
 
-  document.getElementById("runs-month-filter")?.addEventListener("change", (e) => {
+  document.getElementById("runs-month-filter")?.addEventListener("change", async (e) => {
     state.runsFilterMonth = e.target.value;
+    if (state.runsFilterMonth === "all") {
+      await ensureAllRunMonthsLoaded();
+    } else {
+      await ensureRunMonthLoaded(state.runsFilterMonth);
+    }
     renderRuns();
   });
 

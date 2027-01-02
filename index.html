@@ -99,15 +99,15 @@
 
       <div class="sidebar-footer">
         <div class="sidebar-write-list" id="sidebar-write-list">
-          <a class="ext-btn primary" href="https://smartinfo-desk.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">SmartInfo Desk 글쓰기</a>
-          <a class="ext-btn secondary" href="https://mbition.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">Mbition Auto 글쓰기</a>
-          <a class="ext-btn secondary" href="https://global-policy.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">Global Policy 글쓰기</a>
+          <a class="ext-btn ko" href="https://smartinfo-desk.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">SmartInfo Desk 글쓰기</a>
+          <a class="ext-btn auto" href="https://mbition.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">Mbition Auto 글쓰기</a>
+          <a class="ext-btn en" href="https://global-policy.tistory.com/manage/newpost" target="_blank" rel="noopener noreferrer">Global Policy 글쓰기</a>
         </div>
-        <div class="sidebar-links" id="sidebar-blog-links">
-          <a href="https://smartinfo-desk.tistory.com/" target="_blank" rel="noopener noreferrer">SmartInfo Desk</a>
-          <a href="https://mbition.yocto.co.kr/" target="_blank" rel="noopener noreferrer">Mbition Auto</a>
-          <a href="https://global-policy.tistory.com/" target="_blank" rel="noopener noreferrer">Global Policy</a>
-          <a id="link-github-repo" href="https://github.com/chbaede/tistory-automation" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <div class="sidebar-links" id="sidebar-blog-links" aria-label="외부 사이트 바로가기">
+          <a class="sidebar-link-chip" href="https://info.yocto.co.kr/" target="_blank" rel="noopener noreferrer"><span class="slink-dot ko"></span><span class="slink-label">SmartInfo Desk</span><span class="slink-arrow" aria-hidden="true">↗</span></a>
+          <a class="sidebar-link-chip" href="https://mbition.yocto.co.kr/" target="_blank" rel="noopener noreferrer"><span class="slink-dot auto"></span><span class="slink-label">Mbition Auto</span><span class="slink-arrow" aria-hidden="true">↗</span></a>
+          <a class="sidebar-link-chip" href="https://policy.yocto.co.kr/" target="_blank" rel="noopener noreferrer"><span class="slink-dot en"></span><span class="slink-label">Global Policy</span><span class="slink-arrow" aria-hidden="true">↗</span></a>
+          <a class="sidebar-link-chip" id="link-github-repo" href="https://github.com/chbaede/tistory-automation" target="_blank" rel="noopener noreferrer"><span class="slink-dot gh"></span><span class="slink-label">GitHub</span><span class="slink-arrow" aria-hidden="true">↗</span></a>
         </div>
         <div class="robots-pill">검색엔진 차단 적용됨</div>
         <button type="button" class="btn-ghost" id="btn-theme-desktop">🌙 다크 모드</button>
@@ -796,7 +796,7 @@ python3 card_gen.py &lt;slug&gt;.json</pre>
 
           <article class="panel">
             <h3>GitHub 원클릭 DB 동기화 · 기기 백업</h3>
-            <p class="helper-note">GitHub Fine-grained PAT(<code>chbaede/tistory-automation</code> 저장소 <strong>Contents: Read &amp; write</strong> 권한만 부여)를 입력하면, 브라우저에서 바로 암호화된 <code>data/posts-index.json</code>을 GitHub에 커밋해 <strong>발행 완료·제외·티스토리 URL</strong>을 모든 기기에 영구 동기화합니다. 토큰은 이 브라우저 <code>localStorage</code>에만 저장됩니다.</p>
+            <p class="helper-note">GitHub Fine-grained PAT(<code>chbaede/tistory-automation</code> 저장소 <strong>Contents: Read &amp; write</strong> 권한만 부여)를 입력하면, 브라우저에서 바로 암호화된 월별 DB 샤드(<code>data/months/YYYY-MM.json</code> · <code>data/posts-manifest.json</code>)를 1개의 커밋으로 GitHub에 반영해 <strong>발행 완료·제외·티스토리 URL</strong>을 모든 기기에 영구 동기화합니다. 토큰은 이 브라우저 <code>localStorage</code>에만 저장됩니다.</p>
             <div class="gh-pat-form">
               <input type="password" id="gh-pat-input" class="text-input" placeholder="github_pat_... (저장소 Contents 쓰기 권한 토큰)" autocomplete="off" />
               <div class="sync-actions">
