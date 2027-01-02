@@ -38,6 +38,7 @@ const state = {
   gscChartMetric: "clicks",
   history: [],
   historyLoaded: false,
+  historyFilterMonth: "",
   settingsViewLoaded: false,
   selectedPostId: null,
   postCache: new Map(),
@@ -3367,13 +3368,53 @@ async function renderSettingsView() {
     <dt>하단 멀티플렉스</dt><dd><code>${escapeHtml(ad.multiplex_slot || "-")}</code> (글 최하단 1곳)</dd>
   `;
 
+  renderHistoryTable();
+
+  const vaultEl = document.getElementById("vault-status-item");
+  if (vaultEl) {
+    vaultEl.innerHTML = state.vaultEnabled
+      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
+      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
+  }
+
+  await renderSettingsConfigView();
+}
+
+function renderHistoryTable() {
   const histCount = document.getElementById("history-count");
-  histCount.textContent = `${state.history.length}건`;
   const histTbody = document.getElementById("history-tbody");
-  if (!state.history.length) {
+  const monthSel = document.getElementById("history-month-filter");
+  const counts = new Map();
+  state.history.forEach((h) => {
+    const ym = String(h.date || "").slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(ym)) counts.set(ym, (counts.get(ym) || 0) + 1);
+  });
+  const months = [...counts.keys()].sort((a, b) => b.localeCompare(a));
+  if (!state.historyFilterMonth || (state.historyFilterMonth !== "all" && !months.includes(state.historyFilterMonth))) {
+    state.historyFilterMonth = months[0] || "all";
+  }
+  if (monthSel) {
+    monthSel.innerHTML =
+      `<option value="all">전체 월 (${state.history.length}건)</option>` +
+      months
+        .map((ym) => {
+          const [y, m] = ym.split("-");
+          return `<option value="${ym}">${y}년 ${Number(m)}월 (${counts.get(ym)}건)</option>`;
+        })
+        .join("");
+    monthSel.value = state.historyFilterMonth;
+  }
+
+  const rows =
+    state.historyFilterMonth === "all"
+      ? state.history
+      : state.history.filter((h) => String(h.date || "").startsWith(state.historyFilterMonth));
+  histCount.textContent = `${rows.length} / ${state.history.length}건`;
+
+  if (!rows.length) {
     histTbody.innerHTML = `<tr><td colspan="4" class="empty-cell">아직 누적된 주제 이력이 없습니다.</td></tr>`;
   } else {
-    histTbody.innerHTML = state.history
+    histTbody.innerHTML = rows
       .map(
         (h) => `
       <tr>
@@ -3386,14 +3427,9 @@ async function renderSettingsView() {
       )
       .join("");
   }
+}
 
-  const vaultEl = document.getElementById("vault-status-item");
-  if (vaultEl) {
-    vaultEl.innerHTML = state.vaultEnabled
-      ? `<strong>암호 잠금 상태:</strong> 활성화됨 (PBKDF2 + AES-256-CBC + HMAC-SHA256)`
-      : `<strong>암호 잠금 상태:</strong> 미설정 (<code>./scripts/set-password.sh</code> 실행 후 푸시하면 즉시 활성화)`;
-  }
-
+async function renderSettingsConfigView() {
   try {
     const [cfgTxt, robotsTxt] = await Promise.all([
       fetchTextFile("config/settings.json"),
@@ -4103,6 +4139,11 @@ function bindEvents() {
       await ensureRunMonthLoaded(state.runsFilterMonth);
     }
     renderRuns();
+  });
+
+  document.getElementById("history-month-filter")?.addEventListener("change", (e) => {
+    state.historyFilterMonth = e.target.value;
+    renderHistoryTable();
   });
 
   document.getElementById("runs-blog-filter")?.addEventListener("change", (e) => {
