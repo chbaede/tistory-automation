@@ -95,7 +95,12 @@
 - `<p>`: `style="margin: 0 0 16px;"`
 - 요약/콜아웃 박스: `style="background: #f8fafc; border-left: 4px solid #1d4ed8; padding: 18px 20px; border-radius: 0 8px 8px 0; margin: 22px 0;"`
 - 주의/함정 박스: `style="background: #fffbeb; border-left: 4px solid #d97706; padding: 18px 20px; border-radius: 0 8px 8px 0; margin: 22px 0;"`
-- 표 `<table>`: `style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 15px; min-width: 480px;"` / 헤더 셀 `background: #eff6ff; color: #1e3a8a; font-weight: 700; padding: 12px 14px; border: 1px solid #cbd5e1; text-align: left;` / 본문 셀 `padding: 12px 14px; border: 1px solid #cbd5e1; background: #ffffff;`
+- 표 `<table>` (**모바일 티스토리 가독성 필수 규칙**):
+  - `<table>`: `style="width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 15px; min-width: 480px; background-color: #ffffff;"`
+  - **어두운/검정 배경(`#0f172a`, `#1e293b`, `#1e3a8a`, `#000` 등) + 흰 글씨 헤더는 절대 금지** (`<tr>`에만 `color: #ffffff`를 넣으면 모바일 티스토리 스킨 CSS가 `<th>` 글자를 검정색으로 덮어써 제목이 안 보임).
+  - 헤더 행 `<thead><tr>`: `style="background-color: #eff6ff;"`
+  - 모든 헤더 셀 `<th>`에 직접 명시: `style="background-color: #eff6ff; color: #1e3a8a; font-weight: 700; padding: 12px 14px; border: 1px solid #cbd5e1; text-align: left;"`
+  - 모든 본문 셀 `<td>`에 직접 명시: `style="background-color: #ffffff; color: #1e293b; padding: 12px 14px; border: 1px solid #cbd5e1;"` (짝수 행은 `background-color: #f8fafc; color: #1e293b;`)
 - FAQ 항목: 각각 `style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 18px; margin-bottom: 12px;"`
 
 ---

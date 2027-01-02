@@ -55,7 +55,12 @@ Wrap the entire article in a single container:
 - `<h2>`: `style="font-size: 21px; font-weight: 700; color: #0f172a; margin: 38px 0 16px; padding-bottom: 10px; border-bottom: 2px solid #1d4ed8; line-height: 1.38;"`
 - `<h3>`: `style="font-size: 17px; font-weight: 700; color: #1e3a8a; margin: 24px 0 10px; line-height: 1.45;"`
 - `<p>`: `style="margin: 0 0 16px;"`
-- `<table>`: `style="width: 100%; border-collapse: collapse; margin: 0; font-size: 15px; min-width: 500px;"`
+- `<table>` (**Strict Mobile Tistory Readability Rule**):
+  - `<table>`: `style="width: 100%; border-collapse: collapse; margin: 0; font-size: 15px; min-width: 500px; background-color: #ffffff;"`
+  - **NEVER use dark/black header backgrounds** (no `#0f172a`, `#1e293b`, `#1e3a8a`, `#111827`, `#000`) and **NEVER put `color: #ffffff` only on `<tr>`** — Tistory mobile CSS overrides `<th>` text to black, making dark table headers unreadable on mobile.
+  - Header row `<thead><tr>`: `style="background-color: #eff6ff;"`
+  - Every `<th>` MUST set explicit light background + dark navy text directly on the `<th>`: `style="background-color: #eff6ff; color: #1e3a8a; font-weight: 700; padding: 12px 14px; border: 1px solid #cbd5e1; text-align: left;"`
+  - Every `<td>` MUST set explicit background + text color: `style="background-color: #ffffff; color: #1e293b; padding: 12px 14px; border: 1px solid #cbd5e1;"` (alternating rows: `background-color: #f8fafc; color: #1e293b;`)
 
 ### Writing & SEO Quality Standards
 - **Length (Strict Minimum)**: At least **4,500+ plain-text characters (target 6,500–9,500 characters / 1,200–1,800+ English words)** excluding HTML tags and AdSense scripts. Fill with concrete automotive metrics, technical architecture detail (SDV, E/E, ADAS, battery, compliance thresholds), competitive context, and thorough FAQs — zero fluff.

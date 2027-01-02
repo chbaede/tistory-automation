@@ -400,8 +400,42 @@ def strip_raw_scripts_and_ads(raw_html: str) -> str:
     return cleaned.strip()
 
 
+def normalize_mobile_table_headers(html_body: str) -> str:
+    """모바일 티스토리에서 어두운 <thead>/<th> 배경 위 검정 글씨로 깨지는 문제를 방지합니다."""
+    dark_bg_re = re.compile(
+        r"background(?:-color)?\s*:\s*(?:#0[0-9a-f]{2,5}|#1[0-9a-f]{2,5}|#2[0-9a-f]{2,5}|#3[0-9a-f]{2,5}|black|navy|rgb\(\s*[0-5]?\d\s*,)[^;\"']*;?",
+        flags=re.IGNORECASE,
+    )
+    white_color_re = re.compile(
+        r"(?<!background-)color\s*:\s*(?:#fff(?:fff)?|white|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\))[^;\"']*;?",
+        flags=re.IGNORECASE,
+    )
+
+    def fix_thead(match: re.Match[str]) -> str:
+        block = match.group(0)
+        block = dark_bg_re.sub("background-color: #eff6ff;", block)
+        block = white_color_re.sub("color: #1e3a8a;", block)
+
+        def ensure_th_style(th_m: re.Match[str]) -> str:
+            attrs = th_m.group(1) or ""
+            style_m = re.search(r'style=(["\'])(.*?)\1', attrs, flags=re.IGNORECASE | re.DOTALL)
+            if style_m:
+                st = style_m.group(2).strip().rstrip(";")
+                if not re.search(r"background(?:-color)?\s*:", st, flags=re.IGNORECASE):
+                    st = f"background-color: #eff6ff; {st}"
+                if not re.search(r"(?<!background-)color\s*:", st, flags=re.IGNORECASE):
+                    st = f"{st}; color: #1e3a8a"
+                new_attrs = attrs[: style_m.start()] + f'style="{st};"' + attrs[style_m.end() :]
+                return f"<th{new_attrs}>"
+            return f'<th{attrs} style="background-color: #eff6ff; color: #1e3a8a; font-weight: 700; padding: 12px 14px; border: 1px solid #cbd5e1; text-align: left;">'
+
+        return re.sub(r"<th\b([^>]*)>", ensure_th_style, block, flags=re.IGNORECASE)
+
+    return re.sub(r"<thead\b[^>]*>.*?</thead>", fix_thead, html_body, flags=re.IGNORECASE | re.DOTALL)
+
+
 def inject_adsense(raw_html: str, settings: dict[str, Any]) -> str:
-    body = strip_raw_scripts_and_ads(raw_html)
+    body = normalize_mobile_table_headers(strip_raw_scripts_and_ads(raw_html))
     ad1 = build_display_ad_html(settings, include_loader=True)
     ad2 = build_display_ad_html(settings, include_loader=False)
     ad_multi = build_multiplex_ad_html(settings)
